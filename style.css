@@ -121,6 +121,49 @@ p{margin:0}
 #melding{position:absolute;left:14px;right:14px;bottom:calc(32px + clamp(200px,30dvh,300px) + env(safe-area-inset-bottom));padding:14px 18px;border-radius:20px;background:#fff3cd;color:#5a3d00;font-size:22px;line-height:1.3;box-shadow:var(--schaduw);pointer-events:none}
 #geen-webgl{position:absolute;top:46%;left:18px;right:18px;padding:14px;border-radius:20px;background:#fffaf0e6;text-align:center;font-size:22px;font-weight:700;pointer-events:none}
 
+/* Wereldkaart, levelpad, levelkaart en hints (levels) */
+.levelkaart{--kleur:#2fae4e;display:flex;align-items:center;gap:12px;width:100%;min-height:88px;padding:8px 16px;border-radius:26px;background:var(--kleur);color:#fff;box-shadow:0 7px 0 color-mix(in srgb,var(--kleur) 62%,#000)}
+.levelkaart .tegel-icoon svg{width:50px;height:50px}
+.levelnr{font-size:44px;font-weight:900;line-height:1;text-shadow:0 2px 0 #0003;font-variant-numeric:tabular-nums;min-width:1.4ch;text-align:center}
+.levelkaart .tegel-sterren{margin-right:auto}
+.kaartje svg{width:44px;height:44px}
+.hintje{--kleur:#7a5cf0;display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;background:var(--kleur);color:#fff;box-shadow:0 0 0 4px #fff}
+.hintje svg{width:32px;height:32px}
+.onderdeel.hint{outline:5px solid var(--geel);outline-offset:2px}
+.onderdeel.puls,.koop.puls,.rondje.nu{animation:puls 1.1s ease-in-out infinite}
+@keyframes puls{50%{transform:scale(1.07)}}
+#tip{--kleur:#7a5cf0;position:absolute;left:50%;top:calc(150px + env(safe-area-inset-top));transform:translateX(-50%);display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--kleur);color:#fff;box-shadow:0 0 0 6px #fff,0 8px 0 #0003;pointer-events:none;animation:pulstip 1.1s ease-in-out infinite}
+@keyframes pulstip{50%{transform:translateX(-50%) scale(1.08)}}
+#tip svg{width:60px;height:60px}
+.kop h2{flex:1}
+.wereldkop{justify-content:flex-start}
+.wereldkop .tegel-icoon{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--kleur);color:#fff}
+.wereldkop .tegel-icoon svg{width:36px;height:36px}
+.werelden{display:grid;gap:14px}
+.wereld{--kleur:#2fae4e;justify-content:flex-start;gap:14px;min-height:96px;padding:10px 18px;border-radius:26px;background:var(--kleur);color:#fff;box-shadow:0 7px 0 color-mix(in srgb,var(--kleur) 62%,#000)}
+.wereld:disabled{filter:saturate(.25) brightness(1.08);opacity:.8}
+.wereld .tegel-icoon svg{width:56px;height:56px}
+.wereld-naam{flex:1;text-align:left;font-size:28px;text-shadow:0 2px 0 #0003}
+.wereld-sterren{display:inline-flex;align-items:center;gap:4px;font-size:26px}
+.wereld-sterren svg{width:32px;height:32px}
+.wereld-sterren small{font-size:20px;font-weight:700}
+.levelpad{display:grid;gap:14px}
+.padrij{display:flex;gap:10px;justify-content:space-between}
+.padrij.om{flex-direction:row-reverse}
+.rondje{--kleur:#2fae4e;position:relative;flex:1;min-width:64px;max-width:132px;aspect-ratio:1/1.1;flex-direction:column;gap:2px;padding:6px 2px;border-radius:50%;background:var(--kleur);color:#fff;box-shadow:0 6px 0 color-mix(in srgb,var(--kleur) 62%,#000)}
+.rondje:disabled{filter:saturate(.25) brightness(1.08);opacity:.8}
+.rondje[aria-pressed=true]{outline:5px solid var(--inkt);outline-offset:3px}
+.rondje[aria-pressed=true]:focus-visible{outline-color:var(--geel)}
+.rondje.nu{box-shadow:0 0 0 5px var(--geel),0 6px 0 color-mix(in srgb,var(--kleur) 62%,#000)}
+.rnr{font-size:30px;font-weight:900;line-height:1;text-shadow:0 2px 0 #0003}
+.rnr svg{width:30px;height:30px}
+.rondje .tegel-sterren svg{width:18px;height:18px}
+.rondje .tegel-sterren{gap:0}
+.rhint{--kleur:#7a5cf0;position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--kleur);box-shadow:0 0 0 3px #fff}
+.rhint svg{width:19px;height:19px}
+.tip .hintje{width:40px;height:40px;box-shadow:none}
+.tip .hintje svg{width:26px;height:26px}
+@media(prefers-reduced-motion:reduce){.onderdeel.puls,.koop.puls,.rondje.nu,#tip{animation:none}}
 /* iPad en ander breed scherm: vier baantegels naast elkaar, grotere kaarten */
 @media(min-width:640px){.banen{grid-template-columns:repeat(4,1fr)}.paneel{padding:28px}.tegel{min-height:156px}.tegel-icoon svg{width:58px;height:58px}.onderdeel-icoon{width:84px;height:84px}.onderdeel-icoon svg{width:52px;height:52px}.niveau i{width:20px;height:20px}}
 /* Lage schermen (kleine telefoons): alles iets compacter, desnoods scrolt het paneel */

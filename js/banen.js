@@ -2,8 +2,9 @@
 // Assen: s = langs de baan, x = dwars (0 = midden), y = hoogte. Eenheid: meter.
 // De finishlijn ligt op s = lengteM; finishBreedte is de TOTALE breedte van de poort (|x| <= finishBreedte / 2).
 // Een opening is een segment met steun:false (en opening:true): daar is geen wegdek.
+// Optioneel veld zwaartekracht (m/s², standaard 9,81 in sim.js). De 100 levels staan in levels.js en melden zich hier aan (registreerBanen).
 
-const seg = (sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun = true) =>
+export const seg = (sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun = true) =>
   ({ sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun, opening: !steun });
 
 export function valideerBaan(b) {
@@ -30,6 +31,7 @@ export function valideerBaan(b) {
     }
   });
   f(b.segmenten[b.segmenten.length - 1].sEind === b.lengteM, 'laatste segment eindigt niet op lengteM');
+  f(b.zwaartekracht === undefined || (getal(b.zwaartekracht) && b.zwaartekracht > 0), 'zwaartekracht moet positief zijn');
   const ids = new Set();
   for (const o of b.obstakels) {
     f(o.id && !ids.has(o.id), `obstakel-id dubbel of leeg: ${o.id}`);
@@ -76,8 +78,12 @@ export const BANEN = [
 
 BANEN.forEach(valideerBaan);
 
+const geregistreerd = new Map(); // level-id → baanobject (gevuld door levels.js)
+export function registreerBanen(lijst) { for (const b of lijst) geregistreerd.set(b.id, valideerBaan(b)); }
+
+// Oud id ('meetstrook') of, zodra levels.js geladen is, level-id ('meetstrook:7').
 export function baan(id) {
-  const b = BANEN.find(x => x.id === id);
+  const b = BANEN.find(x => x.id === id) ?? geregistreerd.get(id);
   if (!b) throw new Error(`onbekende baan: ${id}`);
   return b;
 }

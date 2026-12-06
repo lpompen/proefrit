@@ -1,8 +1,8 @@
 // Cache-first voor de app-bestanden. CACHE_VERSIE moet gelijk blijven aan VERSION in js/versie.js.
-const CACHE_VERSIE = '1.1.0';
+const CACHE_VERSIE = '1.2.0';
 const CACHE = 'proefrit-v' + CACHE_VERSIE;
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png',
-  './js/versie.js', './js/audio.js', './js/main.js', './js/sim.js', './js/banen.js', './js/opslag.js', './js/ui.js',
+  './js/versie.js', './js/audio.js', './js/main.js', './js/sim.js', './js/banen.js', './js/levels.js', './js/opslag.js', './js/ui.js',
   './js/view3d.js', './js/vendor/three.module.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)
   .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

@@ -1,6 +1,6 @@
 import { DT, MAX_NIVEAU, kost, nieuweRit, lanceer, stuur, stap, resultaat } from './sim.js';
-import { BANEN, baan } from './banen.js';
-import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop, bewaarSterren } from './opslag.js';
+import { baan, ontleedId, wereldVan, volgendLevelId } from './levels.js';
+import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop, bewaarSterren, isOpen } from './opslag.js';
 import { speel, zetRijdlus, stopRitgeluid, zetAan, ontgrendel } from './audio.js';
 import { VERSION } from './versie.js';
 import { maakUI, sterMoment } from './ui.js';
@@ -23,21 +23,29 @@ let snap;
 try { snap = leesSnapshot(); }
 catch { laadFout = true; snap = nieuweSnapshot(); }
 metVoorkeuren(snap);
-let gekozen = snap.unlockedTrack || BANEN[0].id;
+const EERSTE = 'meetstrook:1';
+let gekozen = snap.laatsteLevel || EERSTE;
 let fase = 'Garage', voorPauze = 'Gereed', rit = null, vorige = null;
 let accumulator = 0, laatsteTijd = null, spanning = 0, spanTijd = 0;
 let pointer = null, oorsprongY = 0, oorsprongX = 0, doelBijSleep = 0;
 let toetsen = new Set(), spanBron = null, bezig = false, onbewaard = false;
 let laatsteSpangeluid = -1;
 const betaald = new Set();
-const ui = maakUI({ version: VERSION, banen: BANEN, maxNiveau: MAX_NIVEAU, kost,
+const ui = maakUI({ version: VERSION, maxNiveau: MAX_NIVEAU, kost,
   acties: {
     start: () => { ontgrendel(); start(); },
     garage, pauze, hervat,
     instellingen: () => { wissel('Instellingen'); ui.instellingen(snap.instellingen); },
     instelling: instelling,
-    baan: id => { if (vrij(id)) { gekozen = id; garage(); } },
-    volgende: () => { const id = volgendeBaan(); if (id) { gekozen = id; ontgrendel(); start(); } },
+    kaart: () => { if (fase === 'Garage' || fase === 'Resultaat') wereldkaart(); },
+    wereld: w => { if (vrij(`${w}:1`)) levelpad(w); },
+    level: id => { if (vrij(id)) { gekozen = id; bewaarLaatste(); garage(); } },
+    volgende: () => {
+      const id = volgendeBaan();
+      if (!id || fase !== 'Resultaat') return;
+      gekozen = id; ontgrendel();
+      if (tekort(id)) { bewaarLaatste(); garage(); } else start();
+    },
     koop: onderdeel => { ontgrendel(); wijzigOnderSlot(() => {
       if (fase !== 'Garage') return;
       const kandidaat = kopie(snap), n = kandidaat.upgradeLevels[onderdeel];
@@ -57,8 +65,17 @@ zetAan(snap.instellingen.geluid);
 if (laadFout) ui.melding('Voortgang kon niet worden geladen. Je speelt met de beschikbare geheugenstand.');
 
 const DEV = new URLSearchParams(location.search).has('dev');
-function vrij(id) { if (DEV && BANEN.some(b=>b.id===id)) return true; return BANEN.findIndex(b=>b.id===id) <= Math.max(0,BANEN.findIndex(b=>b.id===snap.unlockedTrack)) && BANEN.some(b=>b.id===id); }
-function volgendeBaan() { const b = BANEN[BANEN.findIndex(x => x.id === gekozen) + 1]; return b && vrij(b.id) ? b.id : null; }
+function vrij(id) { return !!ontleedId(id) && (DEV || isOpen(snap, id)); }
+function volgendeBaan() { const id = volgendLevelId(gekozen); return id && vrij(id) ? id : null; }
+// Het hint-onderdeel van een tuning-level is nog te zwak voor de eis.
+function tekort(id) { const l = baan(id); return !!l.hint && snap.upgradeLevels[l.hint] < l.eis[l.hint]; }
+function bewaarLaatste() {
+  wijzigOnderSlot(() => {
+    if (!isOpen(snap, gekozen) || snap.laatsteLevel === gekozen) return;
+    const kandidaat = kopie(snap); kandidaat.laatsteLevel = gekozen;
+    if (slaOp(kandidaat)) snap = kandidaat;
+  });
+}
 function record(id, snapshot = snap) {
   const r = snapshot.records?.[id];
   return typeof r === 'number' ? r : (r?.meters || 0);
@@ -102,19 +119,22 @@ function wisInvoer() {
 }
 function wissel(naar) {
   fase = naar; accumulator = 0; laatsteTijd = null;
-  ui.toestand(fase);
+  ui.toestand(fase, fase === 'Gereed' ? baan(gekozen).hint : null);
 }
 function garage() {
   wisInvoer(); stopRitgeluid(); wissel('Garage');
-  if (!vrij(gekozen)) gekozen = BANEN[0].id;
-  ui.garage(snap, gekozen);
+  if (!vrij(gekozen)) gekozen = EERSTE;
+  ui.garage(snap, baan(gekozen), tekort(gekozen));
 }
+function wereldkaart() { wissel('Garage'); ui.wereldkaart(snap, vrij); }
+function levelpad(w) { wissel('Garage'); ui.levelpad(snap, w, gekozen, vrij); }
 function start() {
   if (!['Garage','Resultaat'].includes(fase)) return;
   wijzigOnderSlot(() => {
     if (!['Garage','Resultaat'].includes(fase)) return;
-    if (!vrij(gekozen)) gekozen = BANEN[0].id;
+    if (!vrij(gekozen)) gekozen = EERSTE;
     const kandidaat = kopie(snap), ritId = kandidaat.nextRunId++;
+    if (isOpen(kandidaat, gekozen)) kandidaat.laatsteLevel = gekozen;
     if (!slaOp(kandidaat)) return;
     snap = kandidaat; wisInvoer(); stopRitgeluid();
     rit = nieuweRit({baanId:gekozen,niveaus:{...snap.upgradeLevels},ritId});
@@ -161,7 +181,7 @@ function eindig() {
   betaald.add(r.ritId); wisInvoer(); stopRitgeluid(); wissel('Resultaat');
   // Bevries de uitkomst voordat de asynchrone opslagvergrendeling start.
   wijzigOnderSlot(() => {
-    const oudRecord = record(r.baanId), oudVrij = snap.unlockedTrack, oudSaldo = snap.credits;
+    const oudRecord = record(r.baanId), oudSaldo = snap.credits;
     const kandidaat = kopie(snap);
     const betaling = betaal(kandidaat,r);
     if (betaling?.ok === false) throw new Error(betaling.fout || 'Uitbetaling mislukt');
@@ -169,7 +189,10 @@ function eindig() {
     const nieuwRecord = record(r.baanId,snap) > oudRecord;
     if (nieuwRecord) speel('record');
     if (fase !== 'Resultaat') return;
-    ui.resultaat(r,{nieuwRecord,beloning:Math.max(0,snap.credits-oudSaldo),nieuweBaan:oudVrij !== snap.unlockedTrack ? snap.unlockedTrack : null,volgende:volgendeBaan()});
+    const volgende = volgendeBaan(), l = baan(r.baanId);
+    const nieuweWereld = (betaling.geopend || []).map(ontleedId).find(o => o && o.nummer === 1)?.wereld ?? null;
+    const tip = !r.finish && tekort(r.baanId) ? l.hint : volgende && tekort(volgende) ? baan(volgende).hint : null;
+    ui.resultaat(r,{nieuwRecord,beloning:Math.max(0,snap.credits-oudSaldo),nieuweWereld,verder:volgende ? (tekort(volgende) ? 'garage' : 'start') : null,eind:!volgendLevelId(r.baanId),tip});
     for (let i = 0; i < r.sterren; i++) setTimeout(() => { if (fase === 'Resultaat' && rit?.ritId === r.ritId) speel('ster'); }, sterMoment(i));
   });
 }
@@ -246,8 +269,11 @@ function frame(tijd) {
       accumulator=Math.max(0,accumulator-DT); stappen++;
       // Stop ritstemmen vóór de eindklank, zodat finish/verlies uit kunnen klinken.
       if (rit.fase === 'klaar') eindig();
+      // In de ruimte zweeft de auto weg: zweefgeluid i.p.v. botsgeluid bij een val.
+      const stil = rit.oorzaak === 'val' && wereldVan(gekozen) === 'ruimte';
       for (const event of events) {
         const naam=typeof event === 'string' ? event : event.type;
+        if (stil && naam === 'harde_impact') { speel('zweef'); continue; }
         if (geluidEvents.has(naam)) speel(naam);
       }
     }
@@ -264,8 +290,8 @@ function frame(tijd) {
   requestAnimationFrame(frame);
 }
 garage(); requestAnimationFrame(frame);
-// Testhaak alleen met ?dev: elke baan bekijken zonder de voortgang aan te passen.
-if (DEV) window.__proefrit = { kies(id) { gekozen = id; garage(); }, get rit() { return rit; } };
+// Testhaak alleen met ?dev: elk level bekijken zonder de voortgang aan te passen.
+if (DEV) window.__proefrit = { kies(id) { if (ontleedId(id)) { gekozen = id; garage(); } }, get rit() { return rit; } };
 // Lokaal (ontwikkelen) geen service worker: anders levert de cache oude modules.
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   navigator.serviceWorker.register('./sw.js').catch(fout => {

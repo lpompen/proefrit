@@ -8,6 +8,8 @@ const THEMA = {
   meetstrook: { lucht: ['#2f9cf0', '#bfeaff'], heuvel: '#5fb36f', gras: ['#5cc24f', '#46ad42'], weg: '#6b7682', mist: '#d2efff', decor: 'bomen', zon: 0xfff2dc, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#e0b27a' },
   stuwdam:    { lucht: ['#2a8ae8', '#cdeeff'], heuvel: '#6fb08c', gras: ['#6cc25a', '#55ad4a'], weg: '#8d959c', mist: '#d6efff', decor: 'dam',   zon: 0xfff4e4, kruin: ['#28a457', '#7ad65a'], struik: '#52c45e', steen: '#e0b27a' },
   zoutvlakte: { lucht: ['#3eb2f5', '#fff1d6'], heuvel: '#e9a15f', gras: ['#fff6e2', '#f1e2c2'], weg: '#6c7178', mist: '#fbeed6', decor: 'stenen', zon: 0xfff6e6, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#f2b880' },
+  // Ruimtesnelweg: geen grond of bomen; sterren, planeten, gloeiende baan. Randkleuren: neonL links, neonR rechts.
+  ruimte:     { lucht: ['#0b0420', '#2a1050'], heuvel: '#2a1050', gras: ['#0b0420', '#1a0a3a'], weg: '#1b1440', mist: '#140828', decor: 'ruimte', zon: 0xcdb8ff, kruin: ['#2a1050', '#2a1050'], struik: '#2a1050', steen: '#4a3a7a', neonL: '#38e8ff', neonR: '#ff4fd8', planeten: ['#ff9a3c', '#5ad1ff', '#b86bff'] },
   kloofbrug:  { lucht: ['#ff7a45', '#ffd99a'], heuvel: '#d0603c', gras: ['#e08a55', '#c9733f'], weg: '#6e6461', mist: '#ffd2a0', decor: 'rotsen', zon: 0xffd9a8, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#c8613f' },
 };
 
@@ -38,9 +40,9 @@ function ruis(g, w, h, basis, spreiding, r, stip = 1) {
 }
 
 // Asfalt met randlijnen en onderbroken middenlijn. v loopt langs de baan.
-const asfaltTex = (kleur, r) => canvasTex(256, 256, (g, w, h) => {
+const asfaltTex = (kleur, r, lijn = 'rgba(245,242,230,0.92)') => canvasTex(256, 256, (g, w, h) => {
   ruis(g, w, h, kleur, 0.22, r, 2);
-  g.fillStyle = 'rgba(245,242,230,0.92)';
+  g.fillStyle = lijn;
   g.fillRect(14, 0, 7, h); g.fillRect(w - 21, 0, 7, h);
   g.fillRect(w / 2 - 3, 0, 6, h * 0.45);
 }, true);
@@ -110,6 +112,7 @@ export function maakWereld(canvas) {
   const steen = geo(new THREE.DodecahedronGeometry(1, 0));
   const cilinder = geo(new THREE.CylinderGeometry(1, 1, 1, 10));
   const bol = geo(new THREE.SphereGeometry(1, 12, 8));
+  const ring = geo(new THREE.TorusGeometry(1, 0.068, 8, 40)); // schaal = straal; buis ≈ 0,15 m bij straal 2,2
   const koepelGeo = geo(new THREE.SphereGeometry(300, 24, 16));
   function box(groep, m, x, y, z, w, h, d, schaduw = true) {
     const mesh = new THREE.Mesh(doos, m); mesh.position.set(x, y, z); mesh.scale.set(w, h, d);
@@ -197,7 +200,7 @@ export function maakWereld(canvas) {
       if (!d.visible) continue;
       const u = d.userData; u.leeft -= dt;
       if (u.leeft <= 0) { d.visible = false; continue; }
-      if (u.soort === 'vonk') u.v.y -= 9 * dt; else { u.v.y = Math.max(-1.6, u.v.y - 6 * dt); u.v.x *= 0.98; }
+      if (u.soort === 'vonk') u.v.y -= 9 * zk * dt; else { u.v.y = Math.max(-1.6 * zk, u.v.y - 6 * zk * dt); u.v.x *= 0.98; }
       d.position.addScaledVector(u.v, dt);
       if (u.soort === 'confetti') { d.rotation.x += u.draai * dt; d.rotation.y += u.draai * 0.7 * dt; }
     }
@@ -210,11 +213,12 @@ export function maakWereld(canvas) {
   let envRT = null;
   const tex = t => { texs.push(t); return t; };
   const bmat = (kleur, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: kleur, roughness: 0.85, ...extra }); baanMats.push(m); return m; };
+  let ruimte = false, zk = 1, valStart = null;
   let huidigeBaan, vorigeTijd = 0, eerste = true, afmeting = '', wielHoek = 0, vorigeS = 0, vorigeX = 0, rol = 0, neig = 0, traag = 0;
   const gewenst = new THREE.Vector3(), tijdelijk = new THREE.Vector3(), richting = new THREE.Vector3(), omhoog = new THREE.Vector3(0, 1, 0);
 
   function wisBaan() {
-    baanGroep.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+    baanGroep.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.isPoints) o.geometry.dispose(); });
     baanGroep.clear();
     for (const t of texs.splice(0)) t.dispose();
     for (const m of baanMats.splice(0)) m.dispose();
@@ -244,34 +248,51 @@ export function maakWereld(canvas) {
   function bouw(b) {
     wisBaan(); huidigeBaan = b; eerste = true;
     for (const d of deeltjes) d.visible = false;
-    const th = THEMA[b.id] || THEMA.meetstrook;
-    const r = rnd(b.lengteM * 7919 + b.id.length);
+    const wereld = b.wereld ?? b.id;
+    const th = THEMA[wereld] || THEMA.meetstrook;
+    ruimte = th.decor === 'ruimte'; zk = (b.zwaartekracht ?? 9.81) / 9.81; valStart = null;
+    const r = rnd(b.decorSeed ?? (b.lengteM * 7919 + b.id.length));
     const L = b.lengteM;
 
     // Lucht als koepel die met de camera meereist, plus omgevingslicht voor reflecties op lak en glas.
     const koepel = lucht(th); koepel.name = 'koepel'; baanGroep.add(koepel);
     const envScene = new THREE.Scene(); const kopie = koepel.clone(); envScene.add(kopie);
-    const grondEnv = new THREE.Mesh(doos, bmat(th.gras[0], { side: THREE.DoubleSide })); grondEnv.scale.set(600, 1, 600); grondEnv.position.y = -2; envScene.add(grondEnv);
+    if (!ruimte) { const grondEnv = new THREE.Mesh(doos, bmat(th.gras[0], { side: THREE.DoubleSide })); grondEnv.scale.set(600, 1, 600); grondEnv.position.y = -2; envScene.add(grondEnv); }
     envRT = pmrem.fromScene(envScene, 0.02);
     scene.environment = envRT.texture;
     scene.background = new THREE.Color(th.mist);
-    scene.fog = new THREE.Fog(th.mist, 55, 190);
+    scene.fog = ruimte ? new THREE.Fog(th.mist, 160, 520) : new THREE.Fog(th.mist, 55, 190);
     hemi.color.set(th.lucht[1]); hemi.groundColor.set(th.gras[1]);
+    hemi.intensity = ruimte ? 0.8 : 0.9; zon.intensity = ruimte ? 1.8 : 2.8;
     zon.color.set(th.zon);
+    if (ruimte) {
+      // Sterrenveld op de koepel (reist mee met de camera, dus altijd veraf).
+      const n = 600, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const u = r() * 2 - 1, a = r() * Math.PI * 2, w = Math.sqrt(1 - u * u), f = 280;
+        pos.set([f * w * Math.cos(a), f * Math.abs(u) * 0.9 + 10, f * w * Math.sin(a)], i * 3);
+      }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const sm = new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false }); baanMats.push(sm);
+      koepel.add(new THREE.Points(sg, sm));
+    }
 
     const grasT = tex(grasTex(th.gras, r)); grasT.repeat.set(60, 80);
     const grondM = bmat('#ffffff', { map: grasT, roughness: 1 });
-    const wegT = tex(asfaltTex(th.weg, r));
+    const wegT = tex(asfaltTex(th.weg, r, ruimte ? 'rgba(150,120,255,0.55)' : undefined));
     const gladT = tex(asfaltTex('#9aa7b0', r));
     const randW = bmat('#f4f1e8', { roughness: 0.6 }), randR = bmat('#d8402f', { roughness: 0.6 });
     const pijlerM = bmat('#a8adb1', { roughness: 0.9 });
-    const zijM = bmat('#3b4248', { roughness: 0.9 });
+    const zijM = ruimte ? bmat('#2a1a6a', { roughness: 0.6, emissive: '#3a1fa0', emissiveIntensity: 0.5 }) : bmat('#3b4248', { roughness: 0.9 });
+    const onderM = ruimte ? bmat('#4a2ad0', { emissive: '#6a3cff', emissiveIntensity: 1.2 }) : zijM;
+    const neon = k => bmat(k, { emissive: k, emissiveIntensity: 2, roughness: 0.4 });
+    const neonL = ruimte ? neon(th.neonL) : null, neonR = ruimte ? neon(th.neonR) : null, neonLijst = [[], []];
 
     // Grond, met een diepe kloof onder een opening in de baan.
-    const gaten = b.segmenten.filter(g => g.steun === false).map(g => [g.sStart - 5, g.sEind + 5]);
+    const gaten = ruimte ? [] : b.segmenten.filter(g => g.steun === false).map(g => [g.sStart - 5, g.sEind + 5]);
     let s0 = -80;
     for (const [a, z] of [...gaten, [L + 260, L + 260]]) {
-      if (a > s0) { const m = box(baanGroep, grondM, 0, -0.6, -(s0 + a) / 2, 400, 1, a - s0, false); m.castShadow = false; }
+      if (a > s0 && !ruimte) { const m = box(baanGroep, grondM, 0, -0.6, -(s0 + a) / 2, 400, 1, a - s0, false); m.castShadow = false; }
       if (z < L + 260) {
         const rotsM = bmat('#8f5843', { roughness: 1 });
         box(baanGroep, bmat('#5d3a2d', { roughness: 1 }), 0, -30, -(a + z) / 2, 400, 1, z - a, false);
@@ -299,14 +320,14 @@ export function maakWereld(canvas) {
       const glad = g.grip < 0.8;
       const t = (glad ? gladT : wegT).clone(); t.needsUpdate = true; t.repeat.set(1, lang / 6); texs.push(t);
       const wegM = bmat('#ffffff', glad ? { map: t, roughness: 0.12, metalness: 0.25, envMapIntensity: 1.4 } : { map: t, roughness: 0.82 });
-      const dek = new THREE.Mesh(doos, [zijM, zijM, wegM, zijM, zijM, zijM]);
+      const dek = new THREE.Mesh(doos, [zijM, zijM, wegM, onderM, zijM, zijM]);
       dek.position.set(0, y - 0.25, -midden); dek.scale.set(g.halveBreedte * 2, 0.5, lang); dek.rotation.x = helling;
       dek.receiveShadow = true; dek.castShadow = true; baanGroep.add(dek);
       for (let s = g.sStart; s < g.sEind; s += 1) {
         const yy = hoogteOp(b, s + 0.5) ?? y;
-        for (const kant of [-1, 1]) (Math.floor(s) % 2 ? rood : wit).push([kant * (g.halveBreedte + 0.13), yy + 0.07, -(s + 0.5), 0.26, 0.18, 1.0, 0, -helling]);
+        for (const kant of [-1, 1]) (ruimte ? neonLijst[kant < 0 ? 0 : 1] : Math.floor(s) % 2 ? rood : wit).push([kant * (g.halveBreedte + 0.13), yy + 0.07, -(s + 0.5), 0.26, 0.18, 1.0, 0, -helling]);
       }
-      if (Math.max(g.starthoogte, g.eindhoogte) > 0.3) for (let s = g.sStart + 3; s < g.sEind; s += 6) {
+      if (!ruimte && Math.max(g.starthoogte, g.eindhoogte) > 0.3) for (let s = g.sStart + 3; s < g.sEind; s += 6) {
         const yy = hoogteOp(b, s); if (yy == null || yy < 0.6) continue;
         const diepte = gaten.some(([a, z]) => s > a && s < z) ? 30 : 0.6;
         pijlers.push([0, (yy - 0.5 - diepte) / 2, -s, g.halveBreedte * 1.4, yy - 0.5 + diepte, 0.5]);
@@ -319,11 +340,15 @@ export function maakWereld(canvas) {
     }
     // Aanloop achter de startlijn (alleen beeld) met startlijn en lanceerblok.
     { const g = b.segmenten[0], t = wegT.clone(); t.needsUpdate = true; t.repeat.set(1, 24 / 6); texs.push(t);
-      const dek = new THREE.Mesh(doos, [zijM, zijM, bmat('#ffffff', { map: t, roughness: 0.82 }), zijM, zijM, zijM]);
+      const dek = new THREE.Mesh(doos, [zijM, zijM, bmat('#ffffff', { map: t, roughness: 0.82 }), onderM, zijM, zijM]);
       dek.position.set(0, g.starthoogte - 0.25, 12); dek.scale.set(g.halveBreedte * 2, 0.5, 24); dek.receiveShadow = true; baanGroep.add(dek);
-      for (let s = -24; s < 0; s += 1) for (const kant of [-1, 1]) (((s % 2) + 2) % 2 ? rood : wit).push([kant * (g.halveBreedte + 0.13), g.starthoogte + 0.07, -(s + 0.5), 0.26, 0.18, 1.0]);
+      for (let s = -24; s < 0; s += 1) for (const kant of [-1, 1]) (ruimte ? neonLijst[kant < 0 ? 0 : 1] : ((s % 2) + 2) % 2 ? rood : wit).push([kant * (g.halveBreedte + 0.13), g.starthoogte + 0.07, -(s + 0.5), 0.26, 0.18, 1.0]);
       box(baanGroep, randW, 0, g.starthoogte + 0.015, 0, g.halveBreedte * 2, 0.02, 0.3, false); }
     instanties(doos, randR, rood); instanties(doos, randW, wit); instanties(doos, pijlerM, pijlers);
+    if (ruimte) { instanties(doos, neonL, neonLijst[0], false); instanties(doos, neonR, neonLijst[1], false); }
+    // Ringen (alleen beeld): gloeiende torus dwars over de baan.
+    const ringM = bmat('#ffd84a', { emissive: '#ffd84a', emissiveIntensity: 2, roughness: 0.4 });
+    for (const rg of b.ringen ?? []) { const m = new THREE.Mesh(ring, ringM); m.position.set(0, rg.y, -rg.s); m.scale.setScalar(rg.straal); baanGroep.add(m); }
 
     // Katapult: twee rood-witte palen naast de wagen met een elastiek dat met de spanning naar achteren rekt.
     { const g = b.segmenten[0], y0 = g.starthoogte, px = g.halveBreedte + 0.35, pz = 1.0, hoog = 1.2;
@@ -345,9 +370,9 @@ export function maakWereld(canvas) {
     const streep = tex(streepTex()); streep.repeat.set(2, 1);
     for (const o of b.obstakels) {
       const s = (o.sStart + o.sEind) / 2, y = hoogteOp(b, s) ?? 0, w = o.xMax - o.xMin;
-      const m = bmat('#ffffff', { map: streep, roughness: 0.5 });
+      const m = bmat('#ffffff', { map: streep, roughness: 0.5, ...(ruimte ? { emissive: '#ff8a10', emissiveIntensity: 0.7 } : {}) });
       box(baanGroep, m, (o.xMin + o.xMax) / 2, y + o.hoogte * 0.62, -s, w, o.hoogte * 0.5, 0.35);
-      for (const x of [o.xMin + 0.2, o.xMax - 0.2]) box(baanGroep, zijM, x, y + o.hoogte * 0.3, -s, 0.12, o.hoogte * 0.6, o.sEind - o.sStart);
+      for (const x of [o.xMin + 0.2, o.xMax - 0.2]) box(baanGroep, ruimte ? neonR : zijM, x, y + o.hoogte * 0.3, -s, 0.12, o.hoogte * 0.6, o.sEind - o.sStart);
       const lamp = new THREE.Mesh(bol, bmat('#ff8a10', { emissive: '#ff6a00', emissiveIntensity: 1.5 }));
       lamp.scale.setScalar(0.09); lamp.position.set(o.xMax - 0.2, y + o.hoogte + 0.05, -s); baanGroep.add(lamp);
     }
@@ -364,6 +389,7 @@ export function maakWereld(canvas) {
     // Decor langs de baan, buiten de rijstrook.
     const stam = [], kruinA = [], kruinB = [], stenen = [], struik = [];
     for (let s = -30; s < L + 160; s += 2.6) for (const kant of [-1, 1]) {
+      if (ruimte) break;
       if (th.decor === 'dam' && kant < 0) continue;
       if (gaten.some(([a, z]) => s > a - 2 && s < z + 2)) continue;
       if (r() < 0.4) continue;
@@ -384,6 +410,20 @@ export function maakWereld(canvas) {
     instanties(bol, bmat(th.struik, { roughness: 1 }), struik);
     instanties(steen, bmat(th.steen, { roughness: 1, flatShading: true }), stenen);
 
+    if (ruimte) {
+      // Planeten voor de baan (mist maakt ze zacht zichtbaar), plus kleine zwevende rotsen langs de weg.
+      const planeet = (k, p) => bmat(k, { emissive: k, emissiveIntensity: 0.45, roughness: 1 });
+      const lijsten = th.planeten.map(() => []);
+      for (let i = 0, n = Math.max(3, Math.ceil(L / 60)); i < n; i++) {
+        const rad = 20 + r() * 40, kant = i % 2 ? 1 : -1;
+        lijsten[i % 3].push([kant * (rad + 25 + r() * 90), 10 + r() * 70, -(i * L / n + 60 + r() * 120), rad, rad, rad]);
+      }
+      th.planeten.forEach((k, i) => instanties(bol, planeet(k), lijsten[i], false));
+      const rotsen = [];
+      for (let i = 0; i < 70; i++) { const k = 0.4 + r() * 1.2; rotsen.push([(r() < 0.5 ? -1 : 1) * (9 + r() * 35), -4 + r() * 18, -(r() * (L + 80) - 20), k, k * 0.7, k, r() * 3, r() * 3]); }
+      instanties(steen, bmat(th.steen, { roughness: 1, flatShading: true }), rotsen, false);
+      return;
+    }
     // Verre bergen en wolken.
     const bergen = [];
     for (let i = 0; i < 22; i++) { const kant = i % 2 ? 1 : -1; bergen.push([kant * (70 + r() * 80), -1, -(i * 22 - 60) - r() * 10, 30 + r() * 30, 22 + r() * 34, 30 + r() * 30, r() * 3]); }
@@ -431,10 +471,18 @@ export function maakWereld(canvas) {
       const doelRol = dt > 0 ? Math.max(-0.1, Math.min(0.1, -dx / dt * 0.025)) : 0;
       rol += (doelRol - rol) * (1 - Math.exp(-dt / 0.12));
       kantel.rotation.set(neig, -dx * 0.6, rol);
+      // Val in de ruimte: de rit is voorbij, de wagen zweeft draaiend weg en wordt kleiner.
+      const zweeft = ruimte && rit.fase === 'klaar' && rit.oorzaak === 'val';
+      if (zweeft) {
+        valStart ??= nu; const t = nu - valStart;
+        auto.position.set(rit.x + t * 0.9, Math.max(-3, rit.y) + t * 1.2, -rit.s - t * 3);
+        kantel.rotation.set(t * 0.7, t * 0.5, t * 0.9);
+        auto.scale.setScalar(Math.max(0.1, 1 - t * 0.22));
+      } else { valStart = null; auto.scale.setScalar(1); }
       zwaailicht.material.emissiveIntensity = rit.v > 0.5 ? 0.6 + 2.2 * Math.max(0, Math.sin(nu * 11)) : 0.6;
 
       // Contactschaduw onder de wagen (de zon geeft de echte schaduw); boven de kloof op de bodem.
-      const yS = grond ?? (rit.y > -28 ? -29.4 : null);
+      const yS = zweeft ? null : grond ?? (!ruimte && rit.y > -28 ? -29.4 : null);
       schaduw.visible = yS != null;
       if (yS != null) {
         const afstand = Math.max(0, rit.y - yS), k = 1 + afstand * 0.05;

@@ -3,13 +3,15 @@
 // Gebruik: nieuweRit → lanceer(rit, p) → herhaald stuur(rit, doelX) en stap(rit) tot rit.fase === 'klaar' → resultaat(rit).
 // stap() geeft strings: 'lanceer' (eerste stap), 'schamp', 'landing', 'harde_impact', 'verlies', 'finish'.
 // Extra uitlezing voor geluid en beeld: rit.impact = laatste landings- of botssnelheid (m/s).
-import { baan as zoekBaan, segmentBij, wegHoogte, sinHelling } from './banen.js';
+import { segmentBij, wegHoogte, sinHelling } from './banen.js';
+import { baan as zoekBaan } from './levels.js';
 
 export const DT = 1 / 120;
-export const MAX_NIVEAU = 4;
+export const MAX_NIVEAU = 6;
 export const kost = niveau => 10 + 7 * niveau;
 
-const G = 9.81;
+export const G_STANDAARD = 9.81; // zwaartekracht per baan: rit.g = baan.zwaartekracht ?? G_STANDAARD
+export const K_LUCHT = 0.0012;
 const MAX_V = 34;
 const MAX_LAT = 4;
 const MAX_TIJD = 60;
@@ -18,6 +20,8 @@ const STIL_TIJD = 1.2;
 const HARD_V = 12; // botssnelheid voor het harde_impact-event
 const VAL_Y = -8;
 const LANDING_VERLIES = 0.15;
+// Constanten die levels.js dubbel heeft voor zijn snelheidsschatting; tests/levels.test.js vergelijkt ze.
+export const SIM_CONSTANTEN = { k: K_LUCHT, wrijvingBasis: 0.45, wrijvingGrip: 0.6, remPerR: 0.15, maxV: MAX_V, startBasis: 8, startKracht: 14, startPerL: 0.07, landingVerlies: LANDING_VERLIES, hardBasis: 7, hardPerC: 0.8, hardFactor: 0.5 };
 const SCHEIDING = 0.1; // contactpaar wordt pas losgelaten bij 0,10 m ruimte
 const FINISH_HOOGTE = 1.5;
 const LIP_SIN = 0.2; // zoveel sinus-helling erbij omlaag = lip (daarbuiten blijft de wagen op het wegdek)
@@ -36,7 +40,7 @@ export function nieuweRit({ baanId, niveaus = {}, ritId = 1, eersteFinish = fals
   const b = zoekBaan(baanId);
   const niv = k => klem(Math.floor(Number(niveaus[k]) || 0), 0, MAX_NIVEAU);
   return {
-    baanId: b.id, baan: b, ritId, niveaus: { C: niv('C'), L: niv('L'), R: niv('R') },
+    baanId: b.id, baan: b, ritId, niveaus: { C: niv('C'), L: niv('L'), R: niv('R') }, g: b.zwaartekracht ?? G_STANDAARD,
     eersteFinish: !!eersteFinish,
     fase: 'gereed', oorzaak: null, finish: false,
     tijd: 0, tick: 0, stilTijd: 0,
@@ -50,7 +54,7 @@ export function nieuweRit({ baanId, niveaus = {}, ritId = 1, eersteFinish = fals
 export function lanceer(rit, p) {
   if (rit.fase !== 'gereed') return false;
   const q = klem(Number(p) || 0, 0, 1);
-  rit.v = Math.min(MAX_V, (8 + 14 * q) * (1 + 0.07 * rit.niveaus.L));
+  rit.v = Math.min(MAX_V, (SIM_CONSTANTEN.startBasis + SIM_CONSTANTEN.startKracht * q) * (1 + SIM_CONSTANTEN.startPerL * rit.niveaus.L));
   rit.fase = 'rijden';
   rit.wachtrij.push('lanceer');
   return true;
@@ -113,14 +117,14 @@ function voorstel(rit, dt) {
   if (rit.lucht) {
     const stap = MAX_LAT * 0.5 * dt; // laterale correctie halveert in de lucht
     p.v1 = rit.v;
-    p.vy1 = rit.vy - G * dt;
+    p.vy1 = rit.vy - rit.g * dt;
     p.s1 = rit.s + rit.v * dt;
     p.x1 = rit.x + klem(rit.doelX - rit.x, -stap, stap);
-    p.y1 = rit.y + rit.vy * dt - 0.5 * G * dt * dt;
+    p.y1 = rit.y + rit.vy * dt - 0.5 * rit.g * dt * dt;
     return p;
   }
   const g = segmentBij(b, rit.s);
-  const a = -(0.45 + 0.6 * g.grip) / (1 + 0.15 * rit.niveaus.R) - 0.0012 * rit.v * rit.v - G * sinHelling(g);
+  const a = -(SIM_CONSTANTEN.wrijvingBasis + SIM_CONSTANTEN.wrijvingGrip * g.grip) / (1 + SIM_CONSTANTEN.remPerR * rit.niveaus.R) - K_LUCHT * rit.v * rit.v - rit.g * sinHelling(g);
   p.g = g;
   p.v1 = klem(rit.v + a * dt, 0, MAX_V);
   p.vy1 = 0;
@@ -138,8 +142,8 @@ function naarF(rit, p, f) {
   rit.s = p.s0 + f * (p.s1 - p.s0);
   rit.x = p.x0 + f * (p.x1 - p.x0);
   rit.v = p.v0 + f * (p.v1 - p.v0);
-  rit.vy = p.vy0 - (p.lucht ? G * t : 0);
-  rit.y = p.lucht ? p.y0 + p.vy0 * t - 0.5 * G * t * t : (wegHoogte(rit.baan, Math.min(rit.s, rit.baan.lengteM)) ?? p.y0);
+  rit.vy = p.vy0 - (p.lucht ? rit.g * t : 0);
+  rit.y = p.lucht ? p.y0 + p.vy0 * t - 0.5 * rit.g * t * t : (wegHoogte(rit.baan, Math.min(rit.s, rit.baan.lengteM)) ?? p.y0);
 }
 
 function eindig(rit, oorzaak, ev) {
@@ -214,10 +218,10 @@ function landing(rit, ev) {
   const impact = Math.max(0, -rit.vy);
   rit.impact = impact;
   rit.y = wegHoogte(rit.baan, rit.s) ?? rit.y;
-  const hard = impact > 7 + 0.8 * rit.niveaus.C;
+  const hard = impact > SIM_CONSTANTEN.hardBasis + SIM_CONSTANTEN.hardPerC * rit.niveaus.C;
   rit.lucht = false;
   rit.vy = 0;
-  rit.v *= hard ? 0.5 : 1 - LANDING_VERLIES;
+  rit.v *= hard ? SIM_CONSTANTEN.hardFactor : 1 - LANDING_VERLIES;
   ev.push(hard ? 'harde_impact' : 'landing');
 }
 

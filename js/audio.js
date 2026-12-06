@@ -12,7 +12,7 @@ const MAX_CONTACTEN = 2;
 const CONTACT_MIN_MS = 90;
 const LUS_FADE = 0.12;
 
-export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster'];
+export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster', 'zweef'];
 
 let ctx = null, master = null, galm = null, aan = true, ruisBuf = null;
 let lus = null;
@@ -141,6 +141,10 @@ export function speel(naam, opties) {
     case 'upgrade': // zacht 'plop-ding'
       toon(440, 660, 0.09, CONTACT_NIVEAU * 0.6, t, { aanzet: 0.008 });
       bel(880, 0.3, CONTACT_NIVEAU * 0.7, t + 0.07);
+      break;
+    case 'zweef': // ruimte: zacht dalend, ijl 'wegzweven' (voor een val in de ruimte; vervangt het botsgeluid)
+      toon(520, 130, 1.6, FINISH_NIVEAU * 0.3, t, { aanzet: 0.15, metGalm: true });
+      toon(782, 195, 1.8, FINISH_NIVEAU * 0.12, t + 0.1, { aanzet: 0.2, metGalm: true });
       break;
     case 'ster': // klein belletje
       bel(1318.5, 0.3, CONTACT_NIVEAU * 0.5, t);
