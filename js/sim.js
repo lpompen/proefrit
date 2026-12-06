@@ -15,7 +15,7 @@ const MAX_LAT = 4;
 const MAX_TIJD = 60;
 const STIL_V = 0.5;
 const STIL_TIJD = 1.2;
-const HARD_V = 12; // botssnelheid waarbij de rit stopt
+const HARD_V = 12; // botssnelheid voor het harde_impact-event
 const VAL_Y = -8;
 const LANDING_VERLIES = 0.15;
 const SCHEIDING = 0.1; // contactpaar wordt pas losgelaten bij 0,10 m ruimte
@@ -41,7 +41,7 @@ export function nieuweRit({ baanId, niveaus = {}, ritId = 1, eersteFinish = fals
     fase: 'gereed', oorzaak: null, finish: false,
     tijd: 0, tick: 0, stilTijd: 0,
     s: 0, x: b.spawnX, y: wegHoogte(b, 0), v: 0, vy: 0, lucht: false,
-    doelX: b.spawnX, maxS: 0, impact: 0,
+    doelX: b.spawnX, maxS: 0, impact: 0, botsingen: 0,
     contacten: [], wachtrij: [],
   };
 }
@@ -163,15 +163,16 @@ function kandidaten(rit, p) {
       f, klasse: vOpMoment >= HARD_V ? 0 : 2,
       toepassen: ev => {
         rit.impact = rit.v;
-        if (rit.v >= HARD_V) { ev.push('harde_impact'); rit.v = 0; eindig(rit, 'barriere', ev); return; }
-        rit.v *= 0.5; // lichte treffer: één keer per paar
+        const hard = rit.v >= HARD_V;
+        rit.v *= 0.35; // één keer per contactpaar, ongeacht de botssnelheid
+        rit.botsingen++;
         rit.contacten.push(o.id);
-        ev.push('schamp');
+        ev.push(hard ? 'harde_impact' : 'schamp');
       },
     });
   }
 
-  if (p.s0 < b.finishS && p.s1 >= b.finishS) {
+  if (p.s0 <= b.finishS && p.s1 >= b.finishS && p.s1 > p.s0) {
     const f = (b.finishS - p.s0) / (p.s1 - p.s0);
     const x = p.x0 + f * (p.x1 - p.x0), y = p.y0 + f * (p.y1 - p.y0);
     if (Math.abs(x) <= b.finishBreedte / 2 && y - wegHoogte(b, b.finishS) <= FINISH_HOOGTE) {
@@ -213,11 +214,11 @@ function landing(rit, ev) {
   const impact = Math.max(0, -rit.vy);
   rit.impact = impact;
   rit.y = wegHoogte(rit.baan, rit.s) ?? rit.y;
-  if (impact > 7 + 0.8 * rit.niveaus.C) { ev.push('harde_impact'); eindig(rit, 'val', ev); return; }
+  const hard = impact > 7 + 0.8 * rit.niveaus.C;
   rit.lucht = false;
   rit.vy = 0;
-  rit.v *= 1 - LANDING_VERLIES;
-  ev.push('landing');
+  rit.v *= hard ? 0.5 : 1 - LANDING_VERLIES;
+  ev.push(hard ? 'harde_impact' : 'landing');
 }
 
 function beweeg(rit, dt, ev) {
@@ -254,8 +255,10 @@ export function stap(rit) {
 export function resultaat(rit) {
   const meters = Math.floor(rit.maxS);
   const eerste = rit.finish && rit.eersteFinish;
+  const sterren = rit.finish ? (rit.botsingen === 0 ? 3 : 2) : (rit.maxS >= rit.baan.lengteM / 2 ? 1 : 0);
   return {
     baanId: rit.baanId, ritId: rit.ritId, meters, finish: rit.finish, oorzaak: rit.oorzaak,
     credits: beloning(meters, rit.finish, eerste), eersteFinish: eerste,
+    botsingen: rit.botsingen, sterren,
   };
 }

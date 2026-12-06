@@ -1,30 +1,11 @@
 import { DT, MAX_NIVEAU, kost, nieuweRit, lanceer, stuur, stap, resultaat } from './sim.js';
 import { BANEN, baan } from './banen.js';
-import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop } from './opslag.js';
+import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop, bewaarSterren } from './opslag.js';
 import { speel, zetRijdlus, stopRitgeluid, zetAan, ontgrendel } from './audio.js';
 import { VERSION } from './versie.js';
-import { maakUI } from './ui.js';
+import { maakUI, sterMoment } from './ui.js';
 import { maakWereld } from './view3d.js';
 
-/* T2 runlog (binnen de toegewezen schrijfbestanden):
- * 2026-12-06: lokale Three.js gekopieerd met MIT LICENSE.txt.
- * Controlecode: node --check js/main.js; node --check js/ui.js;
- * node --check js/view3d.js; node --check js/vendor/three.module.js.
- * Run 2026-12-06 T2: syntaxcontrole exit 0; index zonder CDN-verwijzingen.
- * Node VM-harnas (code/uitvoer in het Vraag-Codex-runlog): Garage → Gereed →
- * Spannen → Rijden → Pauze → Rijden → Resultaat → Gereed: PASS.
- * Assertions: sleep <20 px annuleert; toetsenbordspanning 0,7 s; 12 ticks
- * per frame; frametijdclamp 0,10 s; geen ticks in pauze; één uitbetaling;
- * herstart wist spanning; hervat Spannen als Gereed: allemaal PASS.
- * Echte Three.js: ontbrekende WebGL-context retourneert null: PASS.
- * SHA-256 bron/doel Three.js gelijk: PASS. Projectie wagenmidden: 63,9%.
- * Echte sim.js + main.js in VM op 30/60/120 fps: telkens finish Meetstrook,
- * 70 meter, 438 ticks en één betaling (opslagstub): PASS.
- * Echte sim/main/opslag-keten: finish 70 m, beloning 44, saldo 54,
- * Stuwdam open, herladen, upgrade C, voorkeur behouden en dubbele betaling
- * geweigerd: PASS. laadSnapshot()-resultaat {ok,snap} wordt uitgepakt.
- * Browser-, geluid- en offlinecontrole blijven onderdeel van hoofdtaak T4.
- */
 const kopie = x => JSON.parse(JSON.stringify(x));
 const begrens = (x, a, b) => Math.max(a, Math.min(b, x));
 const minderBeweging = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,6 +37,7 @@ const ui = maakUI({ version: VERSION, banen: BANEN, maxNiveau: MAX_NIVEAU, kost,
     instellingen: () => { wissel('Instellingen'); ui.instellingen(snap.instellingen); },
     instelling: instelling,
     baan: id => { if (vrij(id)) { gekozen = id; garage(); } },
+    volgende: () => { const id = volgendeBaan(); if (id) { gekozen = id; ontgrendel(); start(); } },
     koop: onderdeel => { ontgrendel(); wijzigOnderSlot(() => {
       if (fase !== 'Garage') return;
       const kandidaat = kopie(snap), n = kandidaat.upgradeLevels[onderdeel];
@@ -76,6 +58,7 @@ if (laadFout) ui.melding('Voortgang kon niet worden geladen. Je speelt met de be
 
 const DEV = new URLSearchParams(location.search).has('dev');
 function vrij(id) { if (DEV && BANEN.some(b=>b.id===id)) return true; return BANEN.findIndex(b=>b.id===id) <= Math.max(0,BANEN.findIndex(b=>b.id===snap.unlockedTrack)) && BANEN.some(b=>b.id===id); }
+function volgendeBaan() { const b = BANEN[BANEN.findIndex(x => x.id === gekozen) + 1]; return b && vrij(b.id) ? b.id : null; }
 function record(id, snapshot = snap) {
   const r = snapshot.records?.[id];
   return typeof r === 'number' ? r : (r?.meters || 0);
@@ -182,10 +165,12 @@ function eindig() {
     const kandidaat = kopie(snap);
     const betaling = betaal(kandidaat,r);
     if (betaling?.ok === false) throw new Error(betaling.fout || 'Uitbetaling mislukt');
-    snap = kandidaat; onbewaard = !slaOp(snap);
-    const nieuwRecord = record(r.baanId,kandidaat) > oudRecord;
+    snap = bewaarSterren(kandidaat, r.baanId, r.sterren); onbewaard = !slaOp(snap);
+    const nieuwRecord = record(r.baanId,snap) > oudRecord;
     if (nieuwRecord) speel('record');
-    if (fase === 'Resultaat') ui.resultaat(r,record(r.baanId),nieuwRecord,Math.max(0,snap.credits-oudSaldo),oudVrij !== snap.unlockedTrack ? snap.unlockedTrack : null);
+    if (fase !== 'Resultaat') return;
+    ui.resultaat(r,{nieuwRecord,beloning:Math.max(0,snap.credits-oudSaldo),nieuweBaan:oudVrij !== snap.unlockedTrack ? snap.unlockedTrack : null,volgende:volgendeBaan()});
+    for (let i = 0; i < r.sterren; i++) setTimeout(() => { if (fase === 'Resultaat' && rit?.ritId === r.ritId) speel('ster'); }, sterMoment(i));
   });
 }
 
@@ -196,7 +181,7 @@ ui.startzone.addEventListener('pointerdown', e => {
 });
 ui.startzone.addEventListener('pointermove', e => {
   if (e.pointerId !== pointer || fase !== 'Spannen') return;
-  const schaal = 360/document.getElementById('spel').clientWidth;
+  const schaal = 360/Math.min(450,document.getElementById('spel').clientWidth);
   spanning = begrens((e.clientY-oorsprongY)*schaal,0,140)/140;
 });
 ui.startzone.addEventListener('pointerup', e => { if (e.pointerId === pointer) loslaten(); });
@@ -274,7 +259,7 @@ function frame(tijd) {
     const a=fase === 'Rijden' ? begrens(accumulator/DT,0,1) : 1;
     const beeld={...rit};
     for (const key of ['s','x','y','v']) beeld[key]=vorige[key]+(rit[key]-vorige[key])*a;
-    wereld?.toon(beeld,b,snap.instellingen); ui.hud(rit,b,spanning);
+    wereld?.toon(beeld,b,snap.instellingen,{spanning}); ui.hud(rit,b,spanning);
   } else wereld?.toon({s:0,x:b.spawnX || 0,y:0,v:0},b,snap.instellingen);
   requestAnimationFrame(frame);
 }

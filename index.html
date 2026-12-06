@@ -14,13 +14,13 @@
 <body>
   <main id="spel" aria-label="Proefrit">
     <canvas id="wereld" aria-label="Driedimensionale proefbaan"></canvas>
-    <div id="geen-webgl" hidden>3D is niet beschikbaar. Afstand, besturing en alle schermen blijven werken.</div>
-    <header class="top"><div><strong>PROEFRIT</strong><small id="versie"></small></div><button id="pauze" hidden aria-label="Pauzeer rit">Ⅱ Pauze</button></header>
-    <section id="hud" hidden aria-label="Ritgegevens"><div class="meters"><b id="afstand">0</b> m <span id="snelheid">0 km/u</span></div><progress id="voortgang" value="0" max="100" aria-label="Baanvoortgang"></progress><span id="baannaam"></span></section>
+    <div id="geen-webgl" hidden>3D lukt hier niet. Spelen kan wel.</div>
+    <header class="top"><div id="merk" class="merk">PROEFRIT<small id="versie"></small></div><button id="pauze" hidden aria-label="Pauze"></button></header>
+    <section id="hud" hidden aria-label="Rit"><div class="afstand"><b id="afstand">0</b><span>m</span></div><div class="baanbalk" aria-hidden="true"><div class="spoor"><i></i></div><span id="autootje" class="autootje"></span><span id="vlag" class="vlag"></span></div></section>
     <div id="panelen"></div>
     <div id="melding" role="status" aria-live="polite" hidden></div>
-    <div id="rijhint" hidden>Sleep om te sturen · A / D of ← / →</div>
-    <button id="startzone" hidden><span>↓ Sleep omlaag en laat los</span><small>20–140 px · of houd Spatie vast</small><progress id="spanning" value="0" max="1" aria-label="Lanceerspanning"></progress></button>
+    <div id="rijhint" hidden aria-hidden="true"></div>
+    <button id="startzone" hidden aria-label="Sleep omlaag en laat los om te starten. Of houd de spatiebalk ingedrukt."><span class="sleep" aria-hidden="true"><span class="sleepspoor"></span><span id="sleephand" class="hand"></span></span><span id="spanmeter" class="spanmeter" aria-hidden="true"><i></i></span></button>
   </main>
   <noscript>Schakel JavaScript in om Proefrit te spelen.</noscript>
   <script type="module" src="./js/main.js"></script>

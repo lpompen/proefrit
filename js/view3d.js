@@ -3,11 +3,12 @@ import * as THREE from './vendor/three.module.js';
 // Weergave alleen: leest de rittoestand (s, x, y, v, vy, lucht) en tekent die. Geen spelregels hier.
 // Assen: three-z = -s (vooruit is -z), three-x = x, three-y = y.
 
+// Speelgoedpalet: verzadigde lucht, lichte weg en kleurig decor (kruin = boomkruinen, steen = stenen/rotsen).
 const THEMA = {
-  meetstrook: { lucht: ['#3f8fd0', '#bfe3f5'], heuvel: '#6c9a77', gras: ['#5d9a52', '#4c8644'], weg: '#4a535c', mist: '#cfe8f3', decor: 'bomen', zon: 0xfff2dc },
-  stuwdam:    { lucht: ['#3a7fc0', '#d4e8f2'], heuvel: '#7f978a', gras: ['#6c9a5c', '#5a8a4e'], weg: '#7f858a', mist: '#d6e7ef', decor: 'dam',   zon: 0xfff4e4 },
-  zoutvlakte: { lucht: ['#5aa6dc', '#f7ecd8'], heuvel: '#c99d72', gras: ['#f1ebde', '#e2d9c6'], weg: '#4e5257', mist: '#f2e7d4', decor: 'stenen', zon: 0xfff6e6 },
-  kloofbrug:  { lucht: ['#c9693f', '#f8d6a4'], heuvel: '#a35a3e', gras: ['#c07d55', '#a9694a'], weg: '#544c49', mist: '#f0c9a0', decor: 'rotsen', zon: 0xffd9a8 },
+  meetstrook: { lucht: ['#2f9cf0', '#bfeaff'], heuvel: '#5fb36f', gras: ['#5cc24f', '#46ad42'], weg: '#6b7682', mist: '#d2efff', decor: 'bomen', zon: 0xfff2dc, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#e0b27a' },
+  stuwdam:    { lucht: ['#2a8ae8', '#cdeeff'], heuvel: '#6fb08c', gras: ['#6cc25a', '#55ad4a'], weg: '#8d959c', mist: '#d6efff', decor: 'dam',   zon: 0xfff4e4, kruin: ['#28a457', '#7ad65a'], struik: '#52c45e', steen: '#e0b27a' },
+  zoutvlakte: { lucht: ['#3eb2f5', '#fff1d6'], heuvel: '#e9a15f', gras: ['#fff6e2', '#f1e2c2'], weg: '#6c7178', mist: '#fbeed6', decor: 'stenen', zon: 0xfff6e6, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#f2b880' },
+  kloofbrug:  { lucht: ['#ff7a45', '#ffd99a'], heuvel: '#d0603c', gras: ['#e08a55', '#c9733f'], weg: '#6e6461', mist: '#ffd2a0', decor: 'rotsen', zon: 0xffd9a8, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#c8613f' },
 };
 
 // Deterministisch toeval: het decor staat bij elke rit op dezelfde plek.
@@ -87,6 +88,8 @@ export function maakWereld(canvas) {
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Vaste lichtere stand op touch-apparaten (iPad): lagere resolutie en kleinere schaduwkaart.
+  const licht = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0;
   const pmrem = new THREE.PMREMGenerator(renderer);
 
   const scene = new THREE.Scene();
@@ -94,7 +97,7 @@ export function maakWereld(canvas) {
   const hemi = new THREE.HemisphereLight(0xeaf6ff, 0x4a5a44, 0.9); scene.add(hemi);
   const zon = new THREE.DirectionalLight(0xfff0d6, 2.8);
   zon.castShadow = true;
-  zon.shadow.mapSize.set(1536, 1536);
+  zon.shadow.mapSize.set(licht ? 1024 : 1536, licht ? 1024 : 1536);
   Object.assign(zon.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80 });
   zon.shadow.bias = -0.0006; zon.shadow.normalBias = 0.03;
   scene.add(zon, zon.target);
@@ -170,13 +173,45 @@ export function maakWereld(canvas) {
   const stof = new THREE.Group(); scene.add(stof);
   for (let i = 0; i < 18; i++) stof.add(new THREE.Mesh(bol, stofMat));
 
+  // Vonken bij een botsing en confetti bij de finish: vaste pools, alleen zichtbaar zolang ze leven.
+  const vonkMat = new THREE.MeshBasicMaterial({ color: '#ffb02e' }); mats.push(vonkMat);
+  const confettiMats = ['#ff4f6d', '#ffd23f', '#3ec1ff', '#7ae04a', '#b06dff'].map(k => { const m = new THREE.MeshBasicMaterial({ color: k, side: THREE.DoubleSide }); mats.push(m); return m; });
+  const deeltjes = [];
+  const maakDeeltje = (m, soort) => { const d = new THREE.Mesh(soort === 'vonk' ? bol : doos, m); d.visible = false; d.userData = { soort, leeft: 0, v: new THREE.Vector3(), draai: 0 }; scene.add(d); deeltjes.push(d); return d; };
+  for (let i = 0; i < 16; i++) maakDeeltje(vonkMat, 'vonk');
+  for (let i = 0; i < 48; i++) maakDeeltje(confettiMats[i % confettiMats.length], 'confetti');
+  function strooi(soort, n, x, y, z) {
+    for (const d of deeltjes) {
+      if (!n) break;
+      if (d.userData.soort !== soort || d.visible) continue;
+      const u = d.userData, vonk = soort === 'vonk'; n--;
+      d.visible = true; d.position.set(x + (Math.random() - 0.5) * (vonk ? 0.6 : 3), y, z + (Math.random() - 0.5) * (vonk ? 0.6 : 2));
+      u.leeft = vonk ? 0.35 + Math.random() * 0.25 : 2.2 + Math.random();
+      u.v.set((Math.random() - 0.5) * (vonk ? 6 : 4), vonk ? 1.5 + Math.random() * 3 : 4 + Math.random() * 3, (Math.random() - 0.5) * (vonk ? 6 : 2));
+      u.draai = (Math.random() - 0.5) * 12;
+      if (vonk) d.scale.setScalar(0.05 + Math.random() * 0.04); else d.scale.set(0.16, 0.1, 0.01);
+    }
+  }
+  function beweegDeeltjes(dt) {
+    for (const d of deeltjes) {
+      if (!d.visible) continue;
+      const u = d.userData; u.leeft -= dt;
+      if (u.leeft <= 0) { d.visible = false; continue; }
+      if (u.soort === 'vonk') u.v.y -= 9 * dt; else { u.v.y = Math.max(-1.6, u.v.y - 6 * dt); u.v.x *= 0.98; }
+      d.position.addScaledVector(u.v, dt);
+      if (u.soort === 'confetti') { d.rotation.x += u.draai * dt; d.rotation.y += u.draai * 0.7 * dt; }
+    }
+  }
+  let vorigeBotsingen = 0, vorigeFinish = false;
+
   const baanGroep = new THREE.Group(); scene.add(baanGroep);
+  let katapult = null;
   const baanMats = [], texs = [];
   let envRT = null;
   const tex = t => { texs.push(t); return t; };
   const bmat = (kleur, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: kleur, roughness: 0.85, ...extra }); baanMats.push(m); return m; };
   let huidigeBaan, vorigeTijd = 0, eerste = true, afmeting = '', wielHoek = 0, vorigeS = 0, vorigeX = 0, rol = 0, neig = 0, traag = 0;
-  const gewenst = new THREE.Vector3();
+  const gewenst = new THREE.Vector3(), tijdelijk = new THREE.Vector3(), richting = new THREE.Vector3(), omhoog = new THREE.Vector3(0, 1, 0);
 
   function wisBaan() {
     baanGroep.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
@@ -208,6 +243,7 @@ export function maakWereld(canvas) {
 
   function bouw(b) {
     wisBaan(); huidigeBaan = b; eerste = true;
+    for (const d of deeltjes) d.visible = false;
     const th = THEMA[b.id] || THEMA.meetstrook;
     const r = rnd(b.lengteM * 7919 + b.id.length);
     const L = b.lengteM;
@@ -289,6 +325,13 @@ export function maakWereld(canvas) {
       box(baanGroep, randW, 0, g.starthoogte + 0.015, 0, g.halveBreedte * 2, 0.02, 0.3, false); }
     instanties(doos, randR, rood); instanties(doos, randW, wit); instanties(doos, pijlerM, pijlers);
 
+    // Katapult: twee rood-witte palen naast de wagen met een elastiek dat met de spanning naar achteren rekt.
+    { const g = b.segmenten[0], y0 = g.starthoogte, px = g.halveBreedte + 0.35, pz = 1.0, hoog = 1.2;
+      for (const kant of [-1, 1]) for (let i = 0; i < 4; i++) box(baanGroep, i % 2 ? randW : randR, kant * px, y0 + hoog * (i + 0.5) / 4, pz, 0.16, hoog / 4, 0.16);
+      const elastM = bmat('#ff5a8a', { roughness: 0.5 });
+      const stuk = () => { const m = new THREE.Mesh(cilinder, elastM); m.castShadow = true; baanGroep.add(m); return m; };
+      katapult = { links: stuk(), rechts: stuk(), ankerL: new THREE.Vector3(-px, y0 + hoog * 0.6, pz), ankerR: new THREE.Vector3(px, y0 + hoog * 0.6, pz) }; }
+
     // Afstandsborden om de 10 m.
     for (let s = 10; s < L; s += 10) {
       const y = hoogteOp(b, s); if (y == null) continue;
@@ -336,10 +379,10 @@ export function maakWereld(canvas) {
       }
     }
     instanties(cilinder, bmat('#6b4a32'), stam);
-    instanties(kegel, bmat('#2f6e3e', { roughness: 0.9 }), kruinA);
-    instanties(kegel, bmat('#3a8049', { roughness: 0.9 }), kruinB);
-    instanties(bol, bmat('#477f3c', { roughness: 1 }), struik);
-    instanties(steen, bmat(th.decor === 'stenen' ? '#d8cbb4' : '#9a5d43', { roughness: 1, flatShading: true }), stenen);
+    instanties(kegel, bmat(th.kruin[0], { roughness: 0.9 }), kruinA);
+    instanties(kegel, bmat(th.kruin[1], { roughness: 0.9 }), kruinB);
+    instanties(bol, bmat(th.struik, { roughness: 1 }), struik);
+    instanties(steen, bmat(th.steen, { roughness: 1, flatShading: true }), stenen);
 
     // Verre bergen en wolken.
     const bergen = [];
@@ -355,17 +398,20 @@ export function maakWereld(canvas) {
   }
 
   return {
-    toon(rit, b, opties = {}) {
+    // opties = instellingen (mindereBeweging, reset); extra = { spanning 0..1 } voor de katapult. Beide mogen ontbreken.
+    toon(rit, b, opties = {}, extra = {}) {
+      opties = opties || {}; extra = extra || {};
       if (huidigeBaan !== b) bouw(b);
       const nu = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, nu - vorigeTijd)); vorigeTijd = nu;
       // Zuinige stand op trage toestellen: 3 s onder ~30 beelden per seconde → zonder schaduwen en op lagere resolutie.
       if (renderer.shadowMap.enabled) { traag = dt > 0.034 ? traag + dt : Math.max(0, traag - dt); if (traag > 3) { renderer.shadowMap.enabled = false; afmeting = 'zuinig'; } }
-      const rustig = !!opties.mindereBeweging;
+      const rustig = !!(opties.minderCamerabeweging || opties.mindereBeweging);
+      const weinigEffect = !!(opties.minderDeeltjes || opties.mindereBeweging);
       const maat = `${canvas.clientWidth}/${canvas.clientHeight}/${window.devicePixelRatio}`;
       if (maat !== afmeting && afmeting !== 'zuinig!') {
         const zuinig = afmeting === 'zuinig';
         afmeting = zuinig ? 'zuinig!' : maat;
-        renderer.setPixelRatio(zuinig ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(zuinig ? 1 : Math.min(window.devicePixelRatio || 1, licht ? 1.5 : 2));
         renderer.setSize(canvas.clientWidth || 360, canvas.clientHeight || 800, false);
         camera.aspect = (canvas.clientWidth || 360) / (canvas.clientHeight || 800); camera.updateProjectionMatrix();
       }
@@ -405,12 +451,32 @@ export function maakWereld(canvas) {
       zon.position.set(auto.position.x - 10, auto.position.y + 22, auto.position.z + 6);
       zon.target.position.set(auto.position.x, auto.position.y, auto.position.z - 4);
 
-      stof.visible = !rustig && rit.v > 2 && !rit.lucht && grond != null;
+      stof.visible = !weinigEffect && rit.v > 2 && !rit.lucht && grond != null;
       if (stof.visible) stof.children.forEach((p, i) => {
         const t = (nu * 1.6 + i / stof.children.length) % 1, kant = i % 2 ? 1 : -1;
         p.position.set(rit.x + kant * (0.6 + t * 0.5) + Math.sin(i * 17) * 0.1, (grond ?? rit.y) + 0.15 + t * 0.45, -rit.s + 1.0 + t * 2.6);
         p.scale.setScalar((0.03 + t * 0.09) * Math.min(1, rit.v / 18));
       });
+
+      // Katapult-elastiek: van elke paal naar een punt achter de wagen, verder naar achteren bij meer spanning.
+      if (katapult) {
+        const sp = Math.min(1, Math.max(0, +(extra.spanning ?? opties.spanning) || 0));
+        const midden = tijdelijk.set(0, katapult.ankerL.y - 0.1, katapult.ankerL.z + 0.8 + sp * 1.6);
+        for (const [m, a] of [[katapult.links, katapult.ankerL], [katapult.rechts, katapult.ankerR]]) {
+          richting.subVectors(midden, a); const len = richting.length();
+          m.position.copy(a).addScaledVector(richting, 0.5);
+          m.scale.set(0.035, len, 0.035);
+          m.quaternion.setFromUnitVectors(omhoog, richting.normalize());
+        }
+      }
+
+      // Vonken bij elke nieuwe botsing; confetti zodra de finish gehaald is.
+      const botsingen = rit.botsingen || 0;
+      if (botsingen > vorigeBotsingen && !weinigEffect) strooi('vonk', 10, rit.x, rit.y + 0.4, -rit.s - 1);
+      vorigeBotsingen = botsingen;
+      if (rit.finish && !vorigeFinish && !weinigEffect) strooi('confetti', 48, rit.x, rit.y + 2.5, -rit.s - 3);
+      vorigeFinish = !!rit.finish;
+      beweegDeeltjes(dt);
       renderer.render(scene, camera);
     },
     verwijder() { wisBaan(); pmrem.dispose(); geoms.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); renderer.dispose(); },

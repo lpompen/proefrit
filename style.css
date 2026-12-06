@@ -1,1 +1,129 @@
-:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f0f5ff;background:#070e17;font-size:16px}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center}button,select{font:inherit;min-height:44px;min-width:44px;border:1px solid #53667c;border-radius:12px;padding:10px 14px;color:inherit;background:#24364c}button{cursor:pointer;touch-action:manipulation}button:hover{background:#344e6c}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffe39b;outline-offset:3px}button:disabled{opacity:.5;cursor:default}.primary{background:#c9f36a;color:#142209;border-color:#c9f36a;font-weight:800}.primary:hover{background:#e2ffa3}[hidden]{display:none!important}#spel{position:relative;width:min(100vw,450px);height:100dvh;min-height:520px;max-height:1000px;overflow:hidden;background:linear-gradient(#81bbd5,#c6dad5 48%,#254e43);isolation:isolate}#wereld{position:absolute;inset:0;width:100%;height:100%;z-index:-1;touch-action:none}.top{position:absolute;top:0;left:0;right:0;padding:calc(12px + env(safe-area-inset-top)) 16px 10px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(#0b172ae8,transparent)}.top strong{font-size:15px;letter-spacing:3px}.top small{display:block;color:#cad8e6;font-size:11px;margin-top:3px}#hud{position:absolute;top:calc(82px + env(safe-area-inset-top));left:18px;right:18px;text-shadow:0 1px 5px #000}.meters b{font-size:30px;font-variant-numeric:tabular-nums}.meters span{float:right;padding-top:12px;font-size:14px}progress{width:100%;height:8px;accent-color:#c9f36a;border:0;border-radius:6px;overflow:hidden}#baannaam{font-size:12px}#panelen{position:absolute;inset:85px 14px max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;pointer-events:none}.paneel{pointer-events:auto;background:#101c2af2;border:1px solid #42556b;border-radius:22px;padding:22px;width:100%;max-height:100%;overflow:auto;box-shadow:0 16px 60px #0005}h1{font-size:30px;line-height:1.05;margin:6px 0 12px}h2{font-size:23px;margin:0 0 12px}p{line-height:1.5;color:#c5d1dd;margin:10px 0 16px}.eyebrow{color:#c9f36a;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}.saldo{float:right;color:#ffe39b;font-weight:700}.veld{display:grid;gap:7px;margin:16px 0}select{width:100%}.upgrades{display:grid;gap:8px;margin:16px 0}.upgrade{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;border-top:1px solid #35485c;padding-top:9px}.upgrade b{font-size:14px}.upgrade small{display:block;color:#b8c8d8;font-size:12px;line-height:1.4;margin-top:4px}.upgrade button{font-size:13px;padding:8px 10px}.acties{display:grid;gap:10px;margin-top:16px}.neven{background:transparent}.instelling{display:flex;align-items:center;gap:12px;min-height:52px;line-height:1.4}.instelling input{width:22px;height:22px;accent-color:#c9f36a}.uitslag{font-size:52px;font-weight:800;line-height:1.1;margin:18px 0}.uitslag small{font-size:18px;font-weight:400}.details{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:14px}.details dt{color:#b8c8d8}.details dd{margin:0;font-weight:700}.record{color:#c9f36a;font-weight:800}#startzone{position:absolute;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));height:155px;background:#101c2ad9;touch-action:none;user-select:none;display:flex;flex-direction:column;justify-content:center;gap:12px}#startzone span{font-weight:800}#startzone small{font-size:12px;color:#c5d1dd}#rijhint{position:absolute;bottom:calc(25px + env(safe-area-inset-bottom));width:100%;text-align:center;font-size:12px;pointer-events:none;text-shadow:0 1px 4px #000}#melding{position:absolute;left:16px;right:16px;bottom:calc(185px + env(safe-area-inset-bottom));padding:12px;background:#432f14;border:1px solid #d5aa62;border-radius:10px;font-size:13px;pointer-events:none}#geen-webgl{position:absolute;top:46%;left:18px;right:18px;text-align:center;padding:12px;background:#101c2ae0;border-radius:12px;font-size:13px;pointer-events:none}@media(max-height:680px){#panelen{inset:65px 10px 10px}.paneel{padding:16px}h1{font-size:25px}.veld,.upgrades{margin:10px 0}.upgrade small{font-size:11px}.upgrade{padding-top:6px}.acties{margin-top:10px;gap:6px}#startzone{height:130px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+/* Proefrit 1.1 — kind-UI (5–7 jaar): speelgoedknoppen ≥ 64 px, tekst ≥ 22 px, portret iPad en telefoon. */
+:root{--inkt:#1d2b3a;--papier:#fffaf0;--groen:#2fae4e;--groen-donker:#1f7a36;--geel:#ffc928;--rood:#e5484d;--schaduw:0 6px 0 #0000002e;color-scheme:light;font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI Variable Display",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--inkt);background:#1b3a5c;font-size:22px;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;overscroll-behavior:none}
+button{font:inherit;font-weight:800;min-height:64px;min-width:64px;border:0;border-radius:20px;padding:8px 14px;color:var(--inkt);background:#fff;cursor:pointer;touch-action:manipulation;display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:var(--schaduw);transition:transform .08s,box-shadow .08s;user-select:none;-webkit-user-select:none}
+button:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #0000002e}
+button:focus-visible,input:focus-visible{outline:4px solid var(--geel);outline-offset:3px}
+button:disabled{cursor:default}
+svg{display:block;flex:none}
+[hidden]{display:none!important}
+h2{font-size:32px;line-height:1.1;margin:0}
+p{margin:0}
+#spel{position:relative;width:min(100vw,820px);height:100dvh;min-height:520px;max-height:1200px;overflow:hidden;background:linear-gradient(#7cc8f2,#bfe6f5 50%,#5cbf6a);isolation:isolate}
+#wereld{position:absolute;inset:0;width:100%;height:100%;z-index:-1;touch-action:none}
+
+/* Kopregel: merk in de garage, pauzeknop tijdens de rit */
+.top{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.merk{color:#fff;font-weight:900;font-size:26px;letter-spacing:2px;text-shadow:0 2px 0 #0005;padding-top:8px}
+.merk small{display:block;font-size:13px;font-weight:600;letter-spacing:0;opacity:.85}
+#pauze{margin-left:auto;width:76px;height:76px;border-radius:50%}
+#pauze svg{width:34px;height:34px}
+
+/* HUD: afstand en baanbalk met autootje en vlag */
+#hud{--v:0;position:absolute;top:calc(10px + env(safe-area-inset-top));left:14px;right:106px;display:grid;gap:8px;pointer-events:none}
+.afstand{justify-self:start;display:flex;align-items:baseline;gap:6px;background:#fff;border-radius:22px;padding:2px 18px;box-shadow:var(--schaduw)}
+.afstand b{font-size:52px;line-height:1.1;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+.afstand span{font-size:28px;font-weight:800}
+.baanbalk{position:relative;height:52px;margin-right:34px}
+.spoor{position:absolute;left:0;right:0;top:18px;height:20px;border-radius:10px;background:#ffffffcc;box-shadow:inset 0 3px 0 #0002;overflow:hidden}
+.spoor i{display:block;height:100%;width:calc(var(--v) * 100%);background:var(--groen);border-radius:10px}
+.autootje{position:absolute;top:0;left:calc(var(--v) * (100% - 52px));width:52px;height:52px;color:var(--rood);filter:drop-shadow(0 2px 0 #0004)}
+.vlag{position:absolute;right:-36px;top:-4px;width:46px;height:56px;color:var(--inkt)}
+
+/* Startzone: sleephand en dikke spanmeter */
+#startzone{position:absolute;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));height:clamp(200px,30dvh,300px);padding:0;display:block;background:#fffaf0e0;border-radius:32px;touch-action:none;overflow:hidden;box-shadow:0 8px 0 #0003}
+#startzone:active{transform:none;box-shadow:0 8px 0 #0003}
+.sleep{position:absolute;inset:12px 0 64px;display:flex;justify-content:center}
+.sleepspoor{position:absolute;top:14px;bottom:4px;left:50%;width:10px;margin-left:-5px;border-radius:5px;background:repeating-linear-gradient(#1d2b3a40 0 14px,transparent 14px 26px)}
+.hand{position:relative;width:76px;height:88px;animation:sleep 1.7s ease-in-out infinite}
+.hand svg{width:100%;height:100%;filter:drop-shadow(0 3px 0 #0003)}
+@keyframes sleep{0%{transform:translateY(-6px);opacity:0}15%{transform:translateY(0);opacity:1}70%{transform:translateY(calc(clamp(200px,30dvh,300px) - 180px));opacity:1}100%{transform:translateY(calc(clamp(200px,30dvh,300px) - 180px));opacity:0}}
+#startzone[data-fase=Spannen] .hand{animation:none;opacity:0}
+.spanmeter{--s:0;position:absolute;left:18px;right:18px;bottom:16px;height:40px;border-radius:20px;background:#1d2b3a26;box-shadow:inset 0 3px 0 #0002;overflow:hidden}
+.spanmeter i{position:absolute;inset:0;background:linear-gradient(90deg,#2fae4e,#ffc928 55%,#ff6a2b);clip-path:inset(0 calc((1 - var(--s)) * 100%) 0 0 round 20px)}
+
+/* Rijhint: hand zwaait links-rechts en vervaagt */
+#rijhint{position:absolute;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:4px;color:#fff;pointer-events:none;filter:drop-shadow(0 2px 2px #0007);animation:vervaag 4.5s forwards}
+#rijhint>svg{width:52px;height:52px}
+.rijhand{width:64px;height:74px;animation:zwaai .9s ease-in-out infinite alternate}
+.rijhand svg{width:100%;height:100%}
+@keyframes vervaag{0%,75%{opacity:1}100%{opacity:0}}
+@keyframes zwaai{from{transform:translateX(-18px)}to{transform:translateX(18px)}}
+
+/* Panelen */
+#panelen{position:absolute;inset:calc(84px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;pointer-events:none}
+.paneel{pointer-events:auto;width:100%;max-width:660px;max-height:100%;overflow:auto;background:var(--papier);border-radius:32px;padding:20px;box-shadow:0 10px 0 #0003}
+.paneel.midden,.paneel.resultaat{text-align:center;max-width:520px}
+.kop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.saldo{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:4px 18px 4px 6px;font-size:32px;font-weight:900;box-shadow:inset 0 0 0 3px #f2d27a}
+.saldo svg{width:44px;height:44px}
+.acties{display:flex;gap:14px;margin-top:18px}
+.acties.midden{justify-content:center}
+.start{flex:1;min-height:88px;border-radius:28px;background:var(--groen);color:#fff;box-shadow:0 8px 0 var(--groen-donker)}
+.start svg{width:52px;height:52px}
+.rond{width:88px;min-height:88px;border-radius:28px;background:#fff;box-shadow:0 8px 0 #0000002e,inset 0 0 0 3px #1d2b3a14}
+.rond svg{width:46px;height:46px}
+.start:active:not(:disabled),.rond:active:not(:disabled){transform:translateY(5px);box-shadow:0 3px 0 #0000002e}
+
+/* Baantegels */
+.banen{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.tegel{--kleur:#2fae4e;flex-direction:column;gap:6px;min-height:136px;padding:12px 6px 10px;border-radius:26px;background:var(--kleur);color:#fff;box-shadow:0 7px 0 color-mix(in srgb,var(--kleur) 62%,#000)}
+.tegel[aria-pressed=true]{outline:6px solid var(--inkt);outline-offset:3px}
+.tegel[aria-pressed=true]:focus-visible{outline-color:var(--geel)}
+.tegel:disabled{filter:saturate(.25) brightness(1.08);opacity:.8}
+.tegel-icoon svg{width:50px;height:50px}
+.tegel-naam{font-size:22px;line-height:1.1;text-shadow:0 2px 0 #0003}
+.tegel-sterren{display:flex;gap:3px}
+.tegel-sterren svg{width:26px;height:26px}
+.ster .leeg{fill:#ffffff59}
+.ster .vol{fill:var(--geel);stroke:#a86f00;stroke-width:3;stroke-linejoin:round;transform-box:fill-box;transform-origin:center}
+
+/* Onderdeelkaarten */
+.onderdelen{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px}
+.onderdeel{--kleur:#7a5cf0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;border-radius:26px;background:#fff;box-shadow:inset 0 0 0 3px #1d2b3a14}
+.onderdeel-icoon{display:grid;place-items:center;width:68px;height:68px;border-radius:50%;background:var(--kleur);color:#fff}
+.onderdeel-icoon svg{width:42px;height:42px}
+.niveau{display:flex;gap:6px}
+.niveau i{width:16px;height:16px;border-radius:50%;background:#1d2b3a26}
+.niveau i.aan{background:var(--kleur)}
+.prijs{display:inline-flex;align-items:center;gap:4px;min-height:32px;font-size:26px;font-weight:900}
+.prijs svg{width:30px;height:30px}
+.koop{width:100%;max-width:120px;background:var(--groen);color:#fff;box-shadow:0 6px 0 var(--groen-donker)}
+.koop svg{width:36px;height:36px}
+.koop:disabled{background:#d5dbe1;color:#7a8794;box-shadow:0 6px 0 #aab4bf}
+.koop.vol:disabled{background:var(--geel);color:var(--inkt);box-shadow:0 6px 0 #c99a00}
+
+/* Resultaat */
+.sterren{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin:14px 0 6px}
+.sterren svg{width:clamp(76px,22vw,120px);height:auto}
+.sterren svg:nth-child(2){margin-bottom:18px}
+.sterren .leeg{fill:#1d2b3a1f}
+.sterren .vol{animation:plop .55s cubic-bezier(.3,1.7,.5,1) both;animation-delay:var(--d)}
+@keyframes plop{from{transform:scale(0) rotate(-40deg)}to{transform:scale(1) rotate(0)}}
+.uitslag{font-size:64px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.uitslag small{font-size:30px}
+.munten{display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-size:38px;font-weight:900;font-variant-numeric:tabular-nums}
+.munten svg{width:48px;height:48px}
+.extra{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 18px;background:var(--geel);font-size:24px;font-weight:900}
+.badge.open{background:var(--kleur);color:#fff}
+.badge svg{width:30px;height:30px}
+.tip{display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-size:22px;font-weight:700;color:#5b6876}
+.tip svg{width:32px;height:32px;color:var(--rood)}
+
+/* Instellingen */
+.instelling{display:flex;align-items:center;gap:16px;min-height:64px;font-size:26px;font-weight:700;text-align:left}
+.instelling input{width:36px;height:36px;margin:0;accent-color:var(--groen)}
+
+/* Meldingen */
+#melding{position:absolute;left:14px;right:14px;bottom:calc(32px + clamp(200px,30dvh,300px) + env(safe-area-inset-bottom));padding:14px 18px;border-radius:20px;background:#fff3cd;color:#5a3d00;font-size:22px;line-height:1.3;box-shadow:var(--schaduw);pointer-events:none}
+#geen-webgl{position:absolute;top:46%;left:18px;right:18px;padding:14px;border-radius:20px;background:#fffaf0e6;text-align:center;font-size:22px;font-weight:700;pointer-events:none}
+
+/* iPad en ander breed scherm: vier baantegels naast elkaar, grotere kaarten */
+@media(min-width:640px){.banen{grid-template-columns:repeat(4,1fr)}.paneel{padding:28px}.tegel{min-height:156px}.tegel-icoon svg{width:58px;height:58px}.onderdeel-icoon{width:84px;height:84px}.onderdeel-icoon svg{width:52px;height:52px}.niveau i{width:20px;height:20px}}
+/* Lage schermen (kleine telefoons): alles iets compacter, desnoods scrolt het paneel */
+@media(max-height:760px){#panelen{inset:calc(70px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}.paneel{padding:14px}.kop{margin-bottom:10px}.banen{gap:10px}.tegel{min-height:112px;padding:8px 4px}.tegel-icoon svg{width:40px;height:40px}.tegel-sterren svg{width:22px;height:22px}.onderdelen{margin-top:14px;gap:8px}.onderdeel{padding:8px 6px;gap:6px}.onderdeel-icoon{width:56px;height:56px}.onderdeel-icoon svg{width:34px;height:34px}.acties{margin-top:14px}.start,.rond{min-height:76px}.rond{width:76px}.afstand b{font-size:44px}}
+@media(max-height:700px){.kop h2{font-size:28px}.saldo{font-size:26px}.saldo svg{width:36px;height:36px}.tegel{min-height:96px;gap:3px}.tegel-icoon svg{width:34px;height:34px}.onderdeel-icoon{width:46px;height:46px}.onderdeel-icoon svg{width:30px;height:30px}.prijs{min-height:28px;font-size:22px}.prijs svg{width:24px;height:24px}.start,.rond{min-height:68px}.rond{width:68px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.hand,.rijhand,#rijhint,.sterren .vol{animation:none}button{transition:none}}

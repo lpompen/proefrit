@@ -12,7 +12,7 @@ const MAX_CONTACTEN = 2;
 const CONTACT_MIN_MS = 90;
 const LUS_FADE = 0.12;
 
-export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade'];
+export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster'];
 
 let ctx = null, master = null, galm = null, aan = true, ruisBuf = null;
 let lus = null;
@@ -119,11 +119,13 @@ export function speel(naam, opties) {
       ruis(0.12, n * 0.35, 500, 200, t);
       break;
     }
-    case 'harde_impact': // doffe bons, geen scherpe tik
-      if (!contactToegestaan(0.3, t)) return;
-      toon(95, 45, 0.3, CONTACT_NIVEAU * (0.6 + 0.4 * imp), t, { aanzet: 0.005 });
-      ruis(0.22, CONTACT_NIVEAU * 0.5, 900, 150, t);
+    case 'harde_impact': { // vriendelijke 'boing': zachte toonsprong omhoog en weer omlaag
+      if (!contactToegestaan(0.34, t)) return;
+      const n = CONTACT_NIVEAU * (0.5 + 0.3 * imp);
+      toon(220, 440, 0.12, n, t, { aanzet: 0.01 });
+      toon(440, 196, 0.22, n * 0.85, t + 0.1, { aanzet: 0.02 });
       break;
+    }
     case 'verlies': // twee zachte dalende noten, eenmaal per rit
       if (eenmalig.has('einde')) return; eenmalig.add('einde');
       bel(392, 0.35, FINISH_NIVEAU * 0.55, t);
@@ -139,6 +141,9 @@ export function speel(naam, opties) {
     case 'upgrade': // zacht 'plop-ding'
       toon(440, 660, 0.09, CONTACT_NIVEAU * 0.6, t, { aanzet: 0.008 });
       bel(880, 0.3, CONTACT_NIVEAU * 0.7, t + 0.07);
+      break;
+    case 'ster': // klein belletje
+      bel(1318.5, 0.3, CONTACT_NIVEAU * 0.5, t);
       break;
   }
 }

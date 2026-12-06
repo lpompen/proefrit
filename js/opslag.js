@@ -4,7 +4,7 @@ import { BANEN } from './banen.js';
 import { MAX_NIVEAU, kost, beloning } from './sim.js';
 
 export const SLEUTEL = 'proefrit-v1';
-export const SCHEMA_VERSIE = 1;
+export const SCHEMA_VERSIE = 2;
 const ONDERDELEN = ['C', 'L', 'R'];
 
 export const STANDAARD_INSTELLINGEN = { geluid: true, master: 0.8, effecten: 1, mindereBeweging: false };
@@ -18,6 +18,7 @@ export function nieuweSnapshot() {
     upgradeLevels: { C: 0, L: 0, R: 0 },
     unlockedTrack: BANEN[0].id,
     records: Object.fromEntries(BANEN.map(b => [b.id, { meters: 0, finish: false }])),
+    sterren: {},
     lastSettledRunId: null,
     nextRunId: 1,
     instellingen: { ...STANDAARD_INSTELLINGEN },
@@ -35,6 +36,9 @@ export function migreer(raw) {
     if (heelGetal(n, 0, MAX_NIVEAU)) snap.upgradeLevels[k] = n;
   }
   const ids = BANEN.map(b => b.id);
+  if (r.sterren && typeof r.sterren === 'object' && !Array.isArray(r.sterren)) {
+    for (const id of ids) if (heelGetal(r.sterren[id], 0, 3)) snap.sterren[id] = r.sterren[id];
+  }
   const rec = r.records && typeof r.records === 'object' ? r.records : {};
   for (const id of ids) { // onbekende baan-id's vallen weg doordat we alleen bekende overnemen
     const e = rec[id];
@@ -57,6 +61,14 @@ export function migreer(raw) {
       if (std === undefined) { if (['boolean', 'number', 'string'].includes(typeof w)) snap.instellingen[k] = w; continue; }
       if (typeof w === typeof std && (typeof w !== 'number' || (Number.isFinite(w) && w >= 0 && w <= 1))) snap.instellingen[k] = w;
     }
+  }
+  return snap;
+}
+
+// Bewaart de beste sterrenscore ter plekke; onbekende banen en ongeldige scores tellen niet.
+export function bewaarSterren(snap, baanId, n) {
+  if (BANEN.some(b => b.id === baanId) && heelGetal(n, 0, 3)) {
+    snap.sterren[baanId] = Math.max(snap.sterren[baanId] ?? 0, n);
   }
   return snap;
 }
