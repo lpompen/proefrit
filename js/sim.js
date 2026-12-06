@@ -1,0 +1,261 @@
+// Proefrit: pure simulatie (vaste stap, geen DOM, geen Date.now, geen Math.random).
+// Assen: s = langs de baan, x = dwars, y = hoogte. Eenheden: m, s, m/s.
+// Gebruik: nieuweRit → lanceer(rit, p) → herhaald stuur(rit, doelX) en stap(rit) tot rit.fase === 'klaar' → resultaat(rit).
+// stap() geeft strings: 'lanceer' (eerste stap), 'schamp', 'landing', 'harde_impact', 'verlies', 'finish'.
+// Extra uitlezing voor geluid en beeld: rit.impact = laatste landings- of botssnelheid (m/s).
+import { baan as zoekBaan, segmentBij, wegHoogte, sinHelling } from './banen.js';
+
+export const DT = 1 / 120;
+export const MAX_NIVEAU = 4;
+export const kost = niveau => 10 + 7 * niveau;
+
+const G = 9.81;
+const MAX_V = 34;
+const MAX_LAT = 4;
+const MAX_TIJD = 60;
+const STIL_V = 0.5;
+const STIL_TIJD = 1.2;
+const HARD_V = 12; // botssnelheid waarbij de rit stopt
+const VAL_Y = -8;
+const LANDING_VERLIES = 0.15;
+const SCHEIDING = 0.1; // contactpaar wordt pas losgelaten bij 0,10 m ruimte
+const FINISH_HOOGTE = 1.5;
+const LIP_SIN = 0.2; // zoveel sinus-helling erbij omlaag = lip (daarbuiten blijft de wagen op het wegdek)
+const HALF_L = 0.9;
+const HALF_B = 0.45;
+const HOOGTE = 0.5;
+const EPS = 1e-9;
+
+const klem = (w, lo, hi) => (w < lo ? lo : w > hi ? hi : w);
+
+export function beloning(meters, finish, eersteFinish) {
+  return Math.floor(meters / 5) + (finish ? 12 + (eersteFinish ? 18 : 0) : 0);
+}
+
+export function nieuweRit({ baanId, niveaus = {}, ritId = 1, eersteFinish = false } = {}) {
+  const b = zoekBaan(baanId);
+  const niv = k => klem(Math.floor(Number(niveaus[k]) || 0), 0, MAX_NIVEAU);
+  return {
+    baanId: b.id, baan: b, ritId, niveaus: { C: niv('C'), L: niv('L'), R: niv('R') },
+    eersteFinish: !!eersteFinish,
+    fase: 'gereed', oorzaak: null, finish: false,
+    tijd: 0, tick: 0, stilTijd: 0,
+    s: 0, x: b.spawnX, y: wegHoogte(b, 0), v: 0, vy: 0, lucht: false,
+    doelX: b.spawnX, maxS: 0, impact: 0,
+    contacten: [], wachtrij: [],
+  };
+}
+
+// p tussen 0 en 1. Geeft false als de rit al gelanceerd is.
+export function lanceer(rit, p) {
+  if (rit.fase !== 'gereed') return false;
+  const q = klem(Number(p) || 0, 0, 1);
+  rit.v = Math.min(MAX_V, (8 + 14 * q) * (1 + 0.07 * rit.niveaus.L));
+  rit.fase = 'rijden';
+  rit.wachtrij.push('lanceer');
+  return true;
+}
+
+export function stuur(rit, doelX) {
+  if (Number.isFinite(doelX)) rit.doelX = doelX;
+}
+
+// Directe startpositie voor componentproeven (geen invoer van een speler).
+export function startOp(rit, { s = 0, x = rit.x, v = 0, y, vy = 0, lucht = false } = {}) {
+  rit.s = s; rit.x = x; rit.v = v; rit.vy = vy; rit.lucht = lucht;
+  rit.y = y ?? wegHoogte(rit.baan, s) ?? 0;
+  rit.doelX = x; rit.maxS = Math.max(rit.maxS, s);
+  rit.fase = 'rijden';
+  return rit;
+}
+
+function steunHoogte(b, s, x) {
+  const g = segmentBij(b, s);
+  if (!g || !g.steun || Math.abs(x) > g.halveBreedte) return null;
+  return wegHoogte(b, s);
+}
+
+function obstakelAssen(b, o) {
+  const yBasis = wegHoogte(b, (o.sStart + o.sEind) / 2) ?? 0;
+  return [
+    [(o.sStart + o.sEind) / 2, (o.sEind - o.sStart) / 2 + HALF_L],
+    [(o.xMin + o.xMax) / 2, (o.xMax - o.xMin) / 2 + HALF_B],
+    [yBasis + o.hoogte / 2, o.hoogte / 2 + HOOGTE / 2],
+  ];
+}
+
+// Swept box: eerste fractie f (0..1) van het traject waarop de wagenbox de obstakelbox raakt, of null.
+function kruising(b, o, p) {
+  const traject = [[p.s0, p.s1], [p.x0, p.x1], [p.y0 + HOOGTE / 2, p.y1 + HOOGTE / 2]];
+  let tin = -Infinity, tout = Infinity;
+  const assen = obstakelAssen(b, o);
+  for (let i = 0; i < 3; i++) {
+    const d0 = traject[i][0] - assen[i][0], d1 = traject[i][1] - assen[i][0], h = assen[i][1];
+    if (d0 === d1) { if (Math.abs(d0) >= h) return null; continue; }
+    const t1 = (-h - d0) / (d1 - d0), t2 = (h - d0) / (d1 - d0);
+    tin = Math.max(tin, Math.min(t1, t2));
+    tout = Math.min(tout, Math.max(t1, t2));
+  }
+  if (tin >= tout || tout <= 0 || tin > 1) return null;
+  return Math.max(tin, 0);
+}
+
+function ruimte(rit, o) {
+  const toestand = [rit.s, rit.x, rit.y + HOOGTE / 2];
+  const assen = obstakelAssen(rit.baan, o);
+  return Math.max(...assen.map(([c, h], i) => Math.abs(toestand[i] - c) - h));
+}
+
+// Voorstel voor de volgende `dt` seconden, zonder de rit te wijzigen.
+function voorstel(rit, dt) {
+  const b = rit.baan;
+  const p = { dt, s0: rit.s, x0: rit.x, y0: rit.y, v0: rit.v, vy0: rit.vy, lucht: rit.lucht };
+  if (rit.lucht) {
+    const stap = MAX_LAT * 0.5 * dt; // laterale correctie halveert in de lucht
+    p.v1 = rit.v;
+    p.vy1 = rit.vy - G * dt;
+    p.s1 = rit.s + rit.v * dt;
+    p.x1 = rit.x + klem(rit.doelX - rit.x, -stap, stap);
+    p.y1 = rit.y + rit.vy * dt - 0.5 * G * dt * dt;
+    return p;
+  }
+  const g = segmentBij(b, rit.s);
+  const a = -(0.45 + 0.6 * g.grip) / (1 + 0.15 * rit.niveaus.R) - 0.0012 * rit.v * rit.v - G * sinHelling(g);
+  p.g = g;
+  p.v1 = klem(rit.v + a * dt, 0, MAX_V);
+  p.vy1 = 0;
+  p.s1 = rit.s + p.v1 * dt;
+  const stap = MAX_LAT * g.grip * dt; // op de grond maal grip
+  const grens = Math.max(0, g.halveBreedte - HALF_B);
+  p.x1 = klem(rit.x + klem(rit.doelX - rit.x, -stap, stap), -grens, grens);
+  p.y1 = wegHoogte(b, Math.min(p.s1, b.lengteM)) ?? rit.y;
+  return p;
+}
+
+// Zet de rit op fractie f van het voorstel.
+function naarF(rit, p, f) {
+  const t = f * p.dt;
+  rit.s = p.s0 + f * (p.s1 - p.s0);
+  rit.x = p.x0 + f * (p.x1 - p.x0);
+  rit.v = p.v0 + f * (p.v1 - p.v0);
+  rit.vy = p.vy0 - (p.lucht ? G * t : 0);
+  rit.y = p.lucht ? p.y0 + p.vy0 * t - 0.5 * G * t * t : (wegHoogte(rit.baan, Math.min(rit.s, rit.baan.lengteM)) ?? p.y0);
+}
+
+function eindig(rit, oorzaak, ev) {
+  rit.fase = 'klaar';
+  rit.oorzaak = oorzaak;
+  rit.maxS = Math.max(rit.maxS, rit.s);
+  if (oorzaak === 'finish') { rit.finish = true; ev.push('finish'); } else ev.push('verlies');
+}
+
+// Kandidaat-gebeurtenissen binnen het voorstel; klasse: 0 harde impact, 1 finish, 2 overig.
+function kandidaten(rit, p) {
+  const b = rit.baan;
+  const lijst = [];
+
+  for (const o of b.obstakels) {
+    if (rit.contacten.includes(o.id)) continue;
+    const f = kruising(b, o, p);
+    if (f === null) continue;
+    const vOpMoment = p.v0 + f * (p.v1 - p.v0);
+    lijst.push({
+      f, klasse: vOpMoment >= HARD_V ? 0 : 2,
+      toepassen: ev => {
+        rit.impact = rit.v;
+        if (rit.v >= HARD_V) { ev.push('harde_impact'); rit.v = 0; eindig(rit, 'barriere', ev); return; }
+        rit.v *= 0.5; // lichte treffer: één keer per paar
+        rit.contacten.push(o.id);
+        ev.push('schamp');
+      },
+    });
+  }
+
+  if (p.s0 < b.finishS && p.s1 >= b.finishS) {
+    const f = (b.finishS - p.s0) / (p.s1 - p.s0);
+    const x = p.x0 + f * (p.x1 - p.x0), y = p.y0 + f * (p.y1 - p.y0);
+    if (Math.abs(x) <= b.finishBreedte / 2 && y - wegHoogte(b, b.finishS) <= FINISH_HOOGTE) {
+      lijst.push({ f, klasse: 1, toepassen: ev => { rit.s = b.finishS; eindig(rit, 'finish', ev); } });
+    }
+  }
+
+  if (!p.lucht) {
+    const g = p.g, volgende = b.segmenten[b.segmenten.indexOf(g) + 1];
+    if (p.s1 >= g.sEind && p.s1 > p.s0) {
+      const lip = !volgende || !volgende.steun || sinHelling(g) - sinHelling(volgende) > LIP_SIN;
+      if (lip) {
+        lijst.push({
+          f: (g.sEind - p.s0) / (p.s1 - p.s0), klasse: 2,
+          toepassen: () => { rit.lucht = true; rit.vy = rit.v * sinHelling(g); },
+        });
+      }
+    }
+  } else {
+    const hA = steunHoogte(b, p.s0, p.x0), hB = steunHoogte(b, p.s1, p.x1);
+    if (hB !== null) {
+      const gB = p.y1 - hB;
+      if (hA !== null) {
+        const gA = p.y0 - hA;
+        if (gA >= -EPS && gB < 0) {
+          const f = gA / (gA - gB);
+          lijst.push({ f, klasse: 2, toepassen: ev => landing(rit, ev) });
+        }
+      } else if (gB < 0) {
+        // vanuit een opening onder de rand van het wegdek: tegen de kloofwand
+        lijst.push({ f: 1, klasse: 2, toepassen: ev => { rit.impact = rit.v; ev.push('harde_impact'); eindig(rit, 'val', ev); } });
+      }
+    }
+  }
+  return lijst;
+}
+
+function landing(rit, ev) {
+  const impact = Math.max(0, -rit.vy);
+  rit.impact = impact;
+  rit.y = wegHoogte(rit.baan, rit.s) ?? rit.y;
+  if (impact > 7 + 0.8 * rit.niveaus.C) { ev.push('harde_impact'); eindig(rit, 'val', ev); return; }
+  rit.lucht = false;
+  rit.vy = 0;
+  rit.v *= 1 - LANDING_VERLIES;
+  ev.push('landing');
+}
+
+function beweeg(rit, dt, ev) {
+  let rest = dt;
+  for (let ronde = 0; ronde < 8 && rest > 1e-12 && rit.fase === 'rijden'; ronde++) {
+    if (!rit.lucht) {
+      const g = segmentBij(rit.baan, rit.s);
+      if (!g || !g.steun) { rit.lucht = true; rit.vy = 0; }
+    }
+    const p = voorstel(rit, rest);
+    let beste = null;
+    for (const k of kandidaten(rit, p)) {
+      if (!beste || k.f < beste.f - EPS || (Math.abs(k.f - beste.f) <= EPS && k.klasse < beste.klasse)) beste = k;
+    }
+    if (!beste) { naarF(rit, p, 1); rest = 0; } else { naarF(rit, p, beste.f); rest *= 1 - beste.f; beste.toepassen(ev); }
+    rit.maxS = Math.max(rit.maxS, rit.s);
+    rit.contacten = rit.contacten.filter(id => ruimte(rit, rit.baan.obstakels.find(o => o.id === id)) < SCHEIDING);
+    if (rit.fase === 'rijden' && rit.y < VAL_Y) eindig(rit, 'val', ev);
+  }
+}
+
+export function stap(rit) {
+  if (rit.fase !== 'rijden') return [];
+  const ev = rit.wachtrij.splice(0);
+  beweeg(rit, DT, ev);
+  rit.tick++;
+  if (rit.fase !== 'rijden') return ev;
+  rit.tijd += DT;
+  rit.stilTijd = !rit.lucht && rit.v < STIL_V ? rit.stilTijd + DT : 0;
+  if (rit.stilTijd >= STIL_TIJD - EPS || rit.tijd >= MAX_TIJD - EPS) eindig(rit, 'stilstand', ev);
+  return ev;
+}
+
+export function resultaat(rit) {
+  const meters = Math.floor(rit.maxS);
+  const eerste = rit.finish && rit.eersteFinish;
+  return {
+    baanId: rit.baanId, ritId: rit.ritId, meters, finish: rit.finish, oorzaak: rit.oorzaak,
+    credits: beloning(meters, rit.finish, eerste), eersteFinish: eerste,
+  };
+}

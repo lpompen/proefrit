@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101c2a">
+  <meta name="description" content="Een elektrische meetwagen, vier proefbanen. Hoe ver kom jij?">
+  <title>Proefrit</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="spel" aria-label="Proefrit">
+    <canvas id="wereld" aria-label="Driedimensionale proefbaan"></canvas>
+    <div id="geen-webgl" hidden>3D is niet beschikbaar. Afstand, besturing en alle schermen blijven werken.</div>
+    <header class="top"><div><strong>PROEFRIT</strong><small id="versie"></small></div><button id="pauze" hidden aria-label="Pauzeer rit">Ⅱ Pauze</button></header>
+    <section id="hud" hidden aria-label="Ritgegevens"><div class="meters"><b id="afstand">0</b> m <span id="snelheid">0 km/u</span></div><progress id="voortgang" value="0" max="100" aria-label="Baanvoortgang"></progress><span id="baannaam"></span></section>
+    <div id="panelen"></div>
+    <div id="melding" role="status" aria-live="polite" hidden></div>
+    <div id="rijhint" hidden>Sleep om te sturen · A / D of ← / →</div>
+    <button id="startzone" hidden><span>↓ Sleep omlaag en laat los</span><small>20–140 px · of houd Spatie vast</small><progress id="spanning" value="0" max="1" aria-label="Lanceerspanning"></progress></button>
+  </main>
+  <noscript>Schakel JavaScript in om Proefrit te spelen.</noscript>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

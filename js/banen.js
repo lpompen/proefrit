@@ -1,0 +1,104 @@
+// Proefrit: de vier proefbanen. Pure data + validatie, geen DOM.
+// Assen: s = langs de baan, x = dwars (0 = midden), y = hoogte. Eenheid: meter.
+// De finishlijn ligt op s = lengteM; finishBreedte is de TOTALE breedte van de poort (|x| <= finishBreedte / 2).
+// Een opening is een segment met steun:false (en opening:true): daar is geen wegdek.
+
+const seg = (sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun = true) =>
+  ({ sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun, opening: !steun });
+
+export function valideerBaan(b) {
+  const f = (ok, msg) => { if (!ok) throw new Error(`baan ${b && b.id}: ${msg}`); };
+  const getal = n => typeof n === 'number' && Number.isFinite(n);
+  f(b && typeof b.id === 'string' && b.id, 'id ontbreekt');
+  f(getal(b.lengteM) && b.lengteM > 0, 'lengteM moet positief zijn');
+  f(getal(b.spawnX), 'spawnX ontbreekt');
+  f(b.finishS === b.lengteM, 'precies één finish, op lengteM');
+  f(getal(b.finishBreedte) && b.finishBreedte > 0, 'finishBreedte moet positief zijn');
+  f(Array.isArray(b.segmenten) && b.segmenten.length > 0, 'segmenten ontbreken');
+  b.segmenten.forEach((g, i) => {
+    f(g.sEind > g.sStart, `segment ${i}: sEind moet groter zijn dan sStart`);
+    f(getal(g.starthoogte) && getal(g.eindhoogte), `segment ${i}: hoogte ontbreekt`);
+    f(g.halveBreedte > 0, `segment ${i}: halveBreedte moet positief zijn`);
+    f(getal(g.grip) && g.grip >= 0, `segment ${i}: grip ongeldig`);
+    f(typeof g.steun === 'boolean', `segment ${i}: steun ontbreekt`);
+    if (g.steun) f(g.grip > 0, `segment ${i}: grip moet positief zijn op wegdek`);
+    if (i === 0) f(g.sStart === 0, 'eerste segment begint niet op 0');
+    else {
+      const v = b.segmenten[i - 1];
+      f(v.sEind === g.sStart, `segment ${i} sluit niet aan`);
+      if (v.steun && g.steun) f(v.eindhoogte === g.starthoogte, `segment ${i}: hoogtesprong`);
+    }
+  });
+  f(b.segmenten[b.segmenten.length - 1].sEind === b.lengteM, 'laatste segment eindigt niet op lengteM');
+  const ids = new Set();
+  for (const o of b.obstakels) {
+    f(o.id && !ids.has(o.id), `obstakel-id dubbel of leeg: ${o.id}`);
+    ids.add(o.id);
+    f(o.sEind > o.sStart && o.sStart >= 0, `obstakel ${o.id}: s-bereik ongeldig`);
+    f(o.xMax > o.xMin, `obstakel ${o.id}: dwarsbereik ongeldig`);
+    f(o.hoogte > 0, `obstakel ${o.id}: hoogte moet positief zijn`);
+  }
+  return b;
+}
+
+export const BANEN = [
+  {
+    id: 'meetstrook', naam: 'Meetstrook', lengteM: 70, spawnX: 0, finishS: 70, finishBreedte: 4,
+    segmenten: [seg(0, 70, 0, 0, 3, 1)],
+    obstakels: [],
+  },
+  {
+    id: 'stuwdam', naam: 'Stuwdam', lengteM: 115, spawnX: 0, finishS: 115, finishBreedte: 3.6,
+    segmenten: [seg(0, 30, 0, 0, 2.7, 1), seg(30, 46, 0, 4, 2.7, 1), seg(46, 115, 4, 4, 2.7, 1)],
+    obstakels: [{ id: 'dam-1', sStart: 66, sEind: 68, xMin: 0.3, xMax: 2.7, hoogte: 1 }],
+  },
+  {
+    id: 'zoutvlakte', naam: 'Zoutvlakte', lengteM: 150, spawnX: 0, finishS: 150, finishBreedte: 3.2,
+    segmenten: [seg(0, 25, 0, 0, 2.4, 1), seg(25, 90, 0, 0, 2.4, 0.55), seg(90, 150, 0, 0, 2.4, 1)],
+    obstakels: [
+      { id: 'zout-1', sStart: 56, sEind: 58, xMin: -2.4, xMax: 0.6, hoogte: 1 },
+      { id: 'zout-2', sStart: 96, sEind: 98, xMin: -0.6, xMax: 2.4, hoogte: 1 },
+    ],
+  },
+  {
+    id: 'kloofbrug', naam: 'Kloofbrug', lengteM: 185, spawnX: 0, finishS: 185, finishBreedte: 3,
+    segmenten: [
+      seg(0, 70, 0, 0, 2.2, 0.85),
+      seg(70, 82, 0, 3, 2.2, 0.85), // lip
+      seg(82, 90, 3, 3, 2.2, 0, false), // kloof
+      seg(90, 100, 3, 3, 2.2, 0.85),
+      seg(100, 130, 3, 0, 2.2, 0.85), // afdaling: nodig om niveau 0 de finish te laten halen
+      seg(130, 185, 0, 0, 2.2, 0.85),
+    ],
+    obstakels: [],
+  },
+];
+
+BANEN.forEach(valideerBaan);
+
+export function baan(id) {
+  const b = BANEN.find(x => x.id === id);
+  if (!b) throw new Error(`onbekende baan: ${id}`);
+  return b;
+}
+
+// Segment dat s bevat; s = lengteM hoort nog bij het laatste segment. Buiten de baan: null.
+export function segmentBij(b, s) {
+  const lijst = b.segmenten;
+  for (const g of lijst) if (s >= g.sStart && s < g.sEind) return g;
+  const l = lijst[lijst.length - 1];
+  return s === l.sEind ? l : null;
+}
+
+// Hoogte van het wegdek op s; null bij opening of buiten de baan.
+export function wegHoogte(b, s) {
+  const g = segmentBij(b, s);
+  if (!g || !g.steun) return null;
+  return g.starthoogte + (g.eindhoogte - g.starthoogte) * (s - g.sStart) / (g.sEind - g.sStart);
+}
+
+// Sinus van de hellingshoek van een segment (positief = klimmen).
+export function sinHelling(g) {
+  const dh = g.eindhoogte - g.starthoogte;
+  return dh / Math.hypot(g.sEind - g.sStart, dh);
+}

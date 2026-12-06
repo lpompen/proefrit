@@ -1,0 +1,19 @@
+// Cache-first voor de app-bestanden. CACHE_VERSIE moet gelijk blijven aan VERSION in js/versie.js.
+const CACHE_VERSIE = '1.0.0';
+const CACHE = 'proefrit-v' + CACHE_VERSIE;
+const FILES = ['./', './index.html', './style.css', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png',
+  './js/versie.js', './js/audio.js', './js/main.js', './js/sim.js', './js/banen.js', './js/opslag.js', './js/ui.js',
+  './js/view3d.js', './js/vendor/three.module.js'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE)
+  .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys()
+  .then(keys => Promise.all(keys.filter(k => k.startsWith('proefrit-') && k !== CACHE).map(k => caches.delete(k))))
+  .then(() => self.clients.claim())));
+// Overige js-modules komen bij het eerste bezoek in de cache (runtime), daarna cache-first.
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
+    if (r.ok) { const kopie = r.clone(); caches.open(CACHE).then(c => c.put(e.request, kopie)); }
+    return r;
+  })));
+});
