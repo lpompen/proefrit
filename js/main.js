@@ -1,6 +1,6 @@
-import { DT, MAX_NIVEAU, kost, nieuweRit, lanceer, stuur, stap, resultaat } from './sim.js';
+import { DT, MAX_NIVEAU, kost, eisVoorAuto, AUTOS, nieuweRit, lanceer, stuur, stap, resultaat } from './sim.js';
 import { baan, ontleedId, wereldVan, volgendLevelId } from './levels.js';
-import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop, bewaarSterren, isOpen } from './opslag.js';
+import { nieuweSnapshot, migreer, laadSnapshot, bewaarSnapshot, betaal, koop, koopAuto, kiesAuto, uitlegGezien, bewaarSterren, isOpen } from './opslag.js';
 import { speel, zetRijdlus, stopRitgeluid, zetAan, ontgrendel } from './audio.js';
 import { VERSION } from './versie.js';
 import { maakUI, sterMoment } from './ui.js';
@@ -48,11 +48,27 @@ const ui = maakUI({ version: VERSION, maxNiveau: MAX_NIVEAU, kost,
     },
     koop: onderdeel => { ontgrendel(); wijzigOnderSlot(() => {
       if (fase !== 'Garage') return;
-      const kandidaat = kopie(snap), n = kandidaat.upgradeLevels[onderdeel];
-      if (n >= MAX_NIVEAU || kandidaat.credits < kost(n)) return;
+      const kandidaat = kopie(snap), n = kandidaat.autos[kandidaat.gekozenAuto]?.[onderdeel];
+      if (n === undefined || n >= MAX_NIVEAU || kandidaat.credits < kost(n)) return;
       const aankoop = koop(kandidaat, onderdeel);
       if (aankoop?.ok === false) { ui.melding(aankoop.fout || 'Kopen is niet gelukt.'); return; }
-      if (slaOp(kandidaat)) { snap = kandidaat; speel('upgrade'); ui.garage(snap,gekozen); }
+      if (slaOp(kandidaat)) { snap = kandidaat; speel('upgrade'); garage(); }
+    }); },
+    koopauto: id => { ontgrendel(); wijzigOnderSlot(() => {
+      if (fase !== 'Garage') return;
+      const kandidaat = kopie(snap), aankoop = koopAuto(kandidaat, id);
+      if (aankoop?.ok === false) return; // te weinig munten of al in bezit: niets doen
+      if (slaOp(kandidaat)) { snap = kandidaat; speel('upgrade'); garage(); }
+    }); },
+    kiesauto: id => { wijzigOnderSlot(() => {
+      if (fase !== 'Garage' || snap.gekozenAuto === id) return;
+      const kandidaat = kopie(snap);
+      if (kiesAuto(kandidaat, id)?.ok === false) return;
+      if (slaOp(kandidaat)) { snap = kandidaat; garage(); }
+    }); },
+    uitlegok: () => { wijzigOnderSlot(() => {
+      const kandidaat = uitlegGezien(kopie(snap));
+      if (slaOp(kandidaat)) { snap = kandidaat; garage(); }
     }); }
   }
 });
@@ -68,7 +84,15 @@ const DEV = new URLSearchParams(location.search).has('dev');
 function vrij(id) { return !!ontleedId(id) && (DEV || isOpen(snap, id)); }
 function volgendeBaan() { const id = volgendLevelId(gekozen); return id && vrij(id) ? id : null; }
 // Het hint-onderdeel van een tuning-level is nog te zwak voor de eis.
-function tekort(id) { const l = baan(id); return !!l.hint && snap.upgradeLevels[l.hint] < l.eis[l.hint]; }
+function tekort(id, autoId = snap.gekozenAuto) {
+  const l = baan(id), upg = snap.autos[autoId];
+  return !!l.hint && !!upg && upg[l.hint] < eisVoorAuto(l.eis, autoId)[l.hint];
+}
+// Tip alleen tonen als de gekozen auto dat onderdeel echt nodig heeft (eis ≥ 1).
+function hintVoor(id) { const l = baan(id); return l.hint && eisVoorAuto(l.eis, snap.gekozenAuto)[l.hint] >= 1 ? l.hint : null; }
+// Een andere eigen auto die dit level al aankan, terwijl de gekozen auto tekortschiet.
+function neemAuto(id) { return tekort(id) ? Object.keys(snap.autos).find(a => a !== snap.gekozenAuto && !tekort(id, a)) ?? null : null; }
+const upgrades = () => ({ ...snap.autos[snap.gekozenAuto] });
 function bewaarLaatste() {
   wijzigOnderSlot(() => {
     if (!isOpen(snap, gekozen) || snap.laatsteLevel === gekozen) return;
@@ -119,13 +143,15 @@ function wisInvoer() {
 }
 function wissel(naar) {
   fase = naar; accumulator = 0; laatsteTijd = null;
-  ui.toestand(fase, fase === 'Gereed' ? baan(gekozen).hint : null);
+  ui.toestand(fase, fase === 'Gereed' ? hintVoor(gekozen) : null);
 }
 function garage() {
   wisInvoer(); stopRitgeluid(); wissel('Garage');
   if (!vrij(gekozen)) gekozen = EERSTE;
-  ui.garage(snap, baan(gekozen), tekort(gekozen));
+  wereld?.kiesAuto(snap.gekozenAuto);
+  ui.garage(snap, baan(gekozen), { tekort: tekort(gekozen), hint: hintVoor(gekozen), neem: neemAuto(gekozen) });
 }
+function uitleg() { wissel('Garage'); ui.uitleg(); }
 function wereldkaart() { wissel('Garage'); ui.wereldkaart(snap, vrij); }
 function levelpad(w) { wissel('Garage'); ui.levelpad(snap, w, gekozen, vrij); }
 function start() {
@@ -137,7 +163,8 @@ function start() {
     if (isOpen(kandidaat, gekozen)) kandidaat.laatsteLevel = gekozen;
     if (!slaOp(kandidaat)) return;
     snap = kandidaat; wisInvoer(); stopRitgeluid();
-    rit = nieuweRit({baanId:gekozen,niveaus:{...snap.upgradeLevels},ritId});
+    rit = nieuweRit({baanId:gekozen,autoId:snap.gekozenAuto,niveaus:upgrades(),ritId});
+    wereld?.kiesAuto(rit.autoId);
     vorige = {...rit}; wissel('Gereed');
     if (document.hidden) pauze();
   });
@@ -192,7 +219,7 @@ function eindig() {
     const volgende = volgendeBaan(), l = baan(r.baanId);
     const nieuweWereld = (betaling.geopend || []).map(ontleedId).find(o => o && o.nummer === 1)?.wereld ?? null;
     const tip = !r.finish && tekort(r.baanId) ? l.hint : volgende && tekort(volgende) ? baan(volgende).hint : null;
-    ui.resultaat(r,{nieuwRecord,beloning:Math.max(0,snap.credits-oudSaldo),nieuweWereld,verder:volgende ? (tekort(volgende) ? 'garage' : 'start') : null,eind:!volgendLevelId(r.baanId),tip});
+    ui.resultaat(r,{nieuwRecord,beloning:Math.max(0,snap.credits-oudSaldo),nieuweWereld,verder:volgende ? (tekort(volgende) ? 'garage' : 'start') : null,eind:!volgendLevelId(r.baanId),tip,munten:r.munten,totaalMunten:l.munten?.length ?? 0});
     for (let i = 0; i < r.sterren; i++) setTimeout(() => { if (fase === 'Resultaat' && rit?.ritId === r.ritId) speel('ster'); }, sterMoment(i));
   });
 }
@@ -250,7 +277,7 @@ window.addEventListener('storage', e => {
   } catch { ui.melding('De opgeslagen voortgang kon niet worden vernieuwd.'); }
 });
 
-const geluidEvents = new Set(['lanceer','schamp','landing','harde_impact','verlies','finish']);
+const geluidEvents = new Set(['lanceer','schamp','landing','harde_impact','verlies','finish','munt','modder','boost']);
 function frame(tijd) {
   const dt = laatsteTijd === null ? 0 : begrens((tijd-laatsteTijd)/1000,0,.10);
   laatsteTijd=tijd;
@@ -286,12 +313,18 @@ function frame(tijd) {
     const beeld={...rit};
     for (const key of ['s','x','y','v']) beeld[key]=vorige[key]+(rit[key]-vorige[key])*a;
     wereld?.toon(beeld,b,snap.instellingen,{spanning}); ui.hud(rit,b,spanning);
-  } else wereld?.toon({s:0,x:b.spawnX || 0,y:0,v:0},b,snap.instellingen);
+  } else wereld?.toon({s:0,x:b.spawnX || 0,y:0,v:0},b,snap.instellingen,{autoId:snap.gekozenAuto});
   requestAnimationFrame(frame);
 }
-garage(); requestAnimationFrame(frame);
+if (snap.uitleg13) uitleg(); else garage();
+requestAnimationFrame(frame);
 // Testhaak alleen met ?dev: elk level bekijken zonder de voortgang aan te passen.
-if (DEV) window.__proefrit = { kies(id) { if (ontleedId(id)) { gekozen = id; garage(); } }, get rit() { return rit; } };
+if (DEV) window.__proefrit = {
+  kies(id) { if (ontleedId(id)) { gekozen = id; garage(); } },
+  kiesAuto(id) { if (!AUTOS.some(a => a.id === id)) return; const k = kopie(snap); k.autos[id] ??= { C: 0, L: 0, R: 0 }; k.gekozenAuto = id; if (slaOp(k)) { snap = k; garage(); } },
+  munten(n) { const k = kopie(snap); k.credits = Math.max(0, Math.floor(Number(n) || 0)); if (slaOp(k)) { snap = k; garage(); } },
+  get rit() { return rit; }
+};
 // Lokaal (ontwikkelen) geen service worker: anders levert de cache oude modules.
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
   navigator.serviceWorker.register('./sw.js').catch(fout => {

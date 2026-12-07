@@ -1,6 +1,7 @@
 // Proefrit — uitsluitend presentatie; de hoofdlus beheert alle toestand.
 // Kind-UI (5–7 jaar): pictogrammen i.p.v. tekst, knoppen ≥ 64 px, tekst ≥ 22 px, geen emoji.
 import { WERELDEN, LEVELS_PER_WERELD, levelLijst } from './levels.js';
+import { AUTOS } from './sim.js';
 const wereldNaam = id => WERELDEN.find(w => w.id === id)?.naam || id;
 // 'stuwdam' -> 'Stuwdam'; 'stuwdam:7' -> 'Stuwdam 7'
 export const baannaam = id => { const [w, n] = String(id).split(':'); return n ? `${wereldNaam(w)} ${n}` : wereldNaam(w); };
@@ -42,6 +43,18 @@ const icoon = {
   planeet: svg(`<circle ${lijn} cx="24" cy="24" r="10"/><path ${lijn} d="M6 31C2 24 12 15 26 11M42 17c4 7-6 16-20 20"/>`),
   kaart: svg(`<path ${lijn} d="M6 12l12-5 12 5 12-5v29l-12 5-12-5-12 5zM18 7v29M30 12v29"/>`)
 };
+// Silhouet per auto-vorm in de autokleur (kijkt naar rechts).
+const AUTOVORM = {
+  rond: ['M4 32v-9q0-6 8-8l8-8h18l9 8q9 1 9 8v9z', 'M22 9h8v7H15zM33 9h3l6 7H33z', ''],
+  laag: ['M2 32v-6l12-4 10-6h14l8 6 14 2v8z', 'M25 17h8v5H17zM36 17h3l5 5H36z', '<path d="M3 18h10v3H3zM5 21h3v5H5z" fill="#1d2b3a"/>'],
+  vleugel: ['M6 32v-7l10-5 12-5h12l10 6 8 3v8z', 'M27 16h8v5H19zM38 16h2l6 5H38z', '<path d="M22 26L8 14l4 16zM44 26l12-12-2 16z" fill="#fff" stroke="#1d2b3a" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 22L5 8l9 10z" fill="#1d2b3a"/>'],
+  breed: ['M2 34V20q0-6 8-6h4l4-6h24l4 6h4q8 0 8 6v14z', 'M20 9h10v6H17zM33 9h8l4 6H33z', '<path d="M0 30h64v6H0z" fill="#3a2a1d"/>'],
+  sport: ['M3 32v-6l14-5 9-6h12l9 7 14 3v7z', 'M26 16h9v5H18zM38 16h2l6 5H38z', '<path d="M3 14h12v3H3zM6 17h3v8H6z" fill="#1d2b3a"/>']
+};
+const autoPlaatje = (vorm, kleur) => {
+  const [romp, raam, extra] = AUTOVORM[vorm] || AUTOVORM.rond, w = vorm === 'breed' ? 7.5 : 6;
+  return svg(`${extra && vorm !== 'breed' ? extra : ''}<path d="${romp}" fill="${kleur}" stroke="#1d2b3a" stroke-width="2.5" stroke-linejoin="round"/>${vorm === 'breed' ? extra : ''}<path d="${raam}" fill="#d6f3ff"/><circle cx="18" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="48" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="18" cy="33" r="2.5" fill="#cfd6dd"/><circle cx="48" cy="33" r="2.5" fill="#cfd6dd"/>`, '0 0 64 42');
+};
 const ster = (aan, vertraging = 0) => `<svg class="ster" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="leeg" d="${STER}"/>${aan ? `<path class="vol" style="--d:${vertraging}ms" d="${STER}"/>` : ''}</svg>`;
 const sterrenRij = n => [0, 1, 2].map(i => ster(i < n)).join('');
 const BAANSTIJL = { meetstrook: ['#2fae4e', icoon.weg], stuwdam: ['#2b86e0', icoon.golven], zoutvlakte: ['#ef8f12', icoon.zon], kloofbrug: ['#d9473f', icoon.brug], ruimte: ['#6b4bd8', icoon.planeet] };
@@ -58,11 +71,13 @@ const ONDERDELEN = [
 ];
 
 export function maakUI({ version, maxNiveau, kost, acties }) {
+  let laatsteMunten = 0;
   const $ = id => document.getElementById(id);
   const rustig = matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('versie').textContent = `versie ${version}`;
   $('pauze').innerHTML = icoon.pauze;
   $('autootje').innerHTML = icoon.auto;
+  $('muntpic').innerHTML = icoon.munt;
   $('vlag').innerHTML = icoon.vlag;
   $('sleephand').innerHTML = icoon.hand;
   $('rijhint').innerHTML = icoon.pijlLinks + `<span class="rijhand">${icoon.hand}</span>` + icoon.pijlRechts;
@@ -94,13 +109,23 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
       $('startzone').dataset.fase = fase;
       $('rijhint').hidden = fase !== 'Rijden';
     },
-    // level: het gekozen level-object; tekort: onderdeel van het hint is nog te zwak.
-    garage(snap, level, tekort = false) {
-      const [kleur, beeld] = stijl(level.wereld);
-      const n = begrens(snap.sterren?.[level.id] || 0, 0, 3), hint = level.hint;
+    // level: het gekozen level-object; tekort: hint-onderdeel is voor de gekozen auto nog te zwak;
+    // hint: onderdeel-tip voor dit level en deze auto (of null); neem: id van een andere eigen auto die het level al aankan.
+    garage(snap, level, { tekort = false, hint = level.hint ?? null, neem = null } = {}) {
+      const [kleur, beeld] = stijl(level.wereld), upg = snap.autos[snap.gekozenAuto] || { C: 0, L: 0, R: 0 };
+      const n = begrens(snap.sterren?.[level.id] || 0, 0, 3);
       const kaart = `<button class="levelkaart" data-actie="kaart" style="--kleur:${kleur}" aria-label="${veilig(baannaam(level.id))}, ${n} van 3 sterren. Kies een ander level"><span class="tegel-icoon">${beeld}</span><span class="levelnr">${level.nummer}</span><span class="tegel-sterren">${sterrenRij(n)}</span>${hint ? hintje(hint) : ''}<span class="kaartje">${icoon.kaart}</span></button>`;
+      const autoTegels = AUTOS.map(a => {
+        const bezit = !!snap.autos[a.id], gekozen = bezit && snap.gekozenAuto === a.id, kan = bezit || snap.credits >= a.prijs;
+        const bonus = ONDERDELEN.map(([id, , , beeld, kl]) => `<span class="bonusje${a.basis[id] ? '' : ' nul'}" style="--kleur:${kl}">${beeld}<span class="bsterren">${Array.from({ length: a.basis[id] }, () => ster(true)).join('')}</span></span>`).join('');
+        const onder = bezit ? (gekozen ? `<span class="vinkje">${icoon.vink}</span>` : '<span class="vinkje leeg"></span>')
+          : `<span class="autoprijs">${icoon.slot}${icoon.munt}<b>${a.prijs}</b></span>`;
+        const label = bezit ? `${a.naam}, kies deze auto${gekozen ? ' (gekozen)' : ''}` : `${a.naam} kopen voor ${a.prijs} munten`;
+        const actie = bezit ? 'kiesauto' : 'koopauto';
+        return `<button class="autotegel${gekozen ? ' gekozen' : ''}${bezit ? '' : ' dicht'}${!bezit && kan ? ' kan' : ''}${neem === a.id ? ' wiebel' : ''}" data-actie="${actie}" data-waarde="${a.id}" style="--kleur:${a.kleur}" ${kan ? '' : 'disabled'} aria-pressed="${gekozen}" aria-label="${veilig(label)}"><span class="autoplaatje">${autoPlaatje(a.vorm, a.kleur)}</span><span class="bonus">${bonus}</span><span class="autonaam">${a.naam}</span>${onder}</button>`;
+      }).join('');
       const kaarten = ONDERDELEN.map(([id, naam, doel, beeld, kleur]) => {
-        const n = snap.upgradeLevels[id], vol = n >= maxNiveau, prijs = kost(n);
+        const n = upg[id], vol = n >= maxNiveau, prijs = kost(n);
         const markeer = hint === id, puls = markeer && tekort;
         const bolletjes = Array.from({ length: maxNiveau }, (_, i) => `<i class="${i < n ? 'aan' : ''}"></i>`).join('');
         const kan = snap.credits >= prijs;
@@ -109,7 +134,11 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
           : `<span class="prijs">${icoon.munt}<b>${prijs}</b></span><button class="koop${puls && kan ? ' puls' : ''}" data-actie="koop" data-waarde="${id}" ${kan ? '' : 'disabled'} aria-label="${naam} ${doel} voor ${prijs} munten">${icoon.plus}</button>`;
         return `<div class="onderdeel${markeer ? ' hint' : ''}${puls ? ' puls' : ''}" style="--kleur:${kleur}"><span class="onderdeel-icoon" role="img" aria-label="${naam}${markeer ? ' (tip voor dit level)' : ''}">${beeld}</span><span class="niveau" role="img" aria-label="niveau ${n} van ${maxNiveau}">${bolletjes}</span>${actie}</div>`;
       }).join('');
-      paneel(`<div class="kop"><h2>Garage</h2>${saldo(snap.credits)}</div>${kaart}<div class="onderdelen">${kaarten}</div><div class="acties">${knop('start', icoon.speel, 'Start', 'start')}${knop('instellingen', icoon.tandwiel, 'Instellingen')}</div>`, 'garage');
+      paneel(`<div class="kop"><h2>Garage</h2>${saldo(snap.credits)}</div><div class="autorij" role="group" aria-label="Kies je auto">${autoTegels}</div>${kaart}<div class="onderdelen">${kaarten}</div><div class="acties">${knop('start', icoon.speel, 'Start', 'start')}${knop('instellingen', icoon.tandwiel, 'Instellingen')}</div>`, 'garage');
+    },
+    // Eenmalig na de overstap naar 1.3: munten en onderdelen beginnen opnieuw.
+    uitleg() {
+      paneel(`<div class="uitleg"><span class="uitleg-auto">${autoPlaatje('rond', AUTOS[0].kleur)}</span><h2>Nieuw: de autowinkel!</h2><p>Je munten en onderdelen beginnen opnieuw. Je sterren en levels blijven.</p></div><div class="acties midden">${knop('uitlegok', icoon.vink, 'OK', 'start')}</div>`, 'midden');
     },
     // open: id => boolean (level of 'wereld:1'); houdt rekening met ?dev.
     wereldkaart(snap, open) {
@@ -140,7 +169,7 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
     // r: uitkomst van sim.resultaat (met sterren 0–3 en botsingen); de rest berekent main.
     // verder: null | 'start' | 'garage' (volgend level open; garage bij tekort); eind: laatste level van de wereld;
     // tip: onderdeel ('C'|'L'|'R') dat nu moet worden verbeterd; nieuweWereld: wereld-id die net openging.
-    resultaat(r, { nieuwRecord = false, beloning = 0, nieuweWereld = null, verder = null, eind = false, tip = null } = {}) {
+    resultaat(r, { nieuwRecord = false, beloning = 0, nieuweWereld = null, verder = null, eind = false, tip = null, munten = 0, totaalMunten = 0 } = {}) {
       const n = begrens(Math.floor(r.sterren) || 0, 0, 3);
       const titel = r.finish ? 'Gehaald!' : r.oorzaak === 'val' ? 'Oeps, gevallen!' : 'Goed geprobeerd!';
       const sterren = [0, 1, 2].map(i => ster(i < n, sterMoment(i))).join('');
@@ -148,12 +177,14 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
       const tipHtml = tip ? `<p class="tip">${hintje(tip)}<span>Maak je ${HINTNAAM[tip]} sterker</span></p>` : botsTip;
       const extra = (nieuwRecord ? '<span class="badge">Nieuw record!</span>' : '')
         + (nieuweWereld ? `<span class="badge open" style="--kleur:${stijl(nieuweWereld)[0]}">${icoon.slotOpen}${stijl(nieuweWereld)[1]}${wereldNaam(nieuweWereld)}</span>` : '');
+      const tot = Math.min(30, Math.max(totaalMunten, munten)), pak = Math.min(munten, tot);
+      const gepakt = tot ? `<div class="gepakt" role="img" aria-label="${pak} van ${tot} munten opgepakt">${Array.from({ length: tot }, (_, i) => `<span class="${i < pak ? 'pak' : 'mis'}">${icoon.munt}</span>`).join('')}</div>` : '';
       const grootAls = verder || eind;
       const knoppen = knop('garage', icoon.huis, 'Naar de garage')
         + knop('start', icoon.opnieuw, 'Nog een keer', grootAls ? 'rond' : 'start')
         + (verder ? knop('volgende', icoon.volgende, verder === 'garage' ? 'Verder: eerst je onderdeel verbeteren in de garage' : 'Verder naar het volgende level', 'start') : '')
         + (eind && !verder ? knop('kaart', icoon.kaart, 'Naar de wereldkaart', 'start') : '');
-      paneel(`<h2>${titel}</h2><div class="sterren" role="img" aria-label="${n} van 3 sterren">${sterren}</div><div class="uitslag">${r.meters}<small> m</small></div><div class="munten" aria-label="${beloning} munten erbij">${icoon.munt}<b>+<span id="muntteller">${rustig ? beloning : 0}</span></b></div>${extra ? `<div class="extra">${extra}</div>` : ''}${tipHtml}<div class="acties midden">${knoppen}</div>`, 'resultaat');
+      paneel(`<h2>${titel}</h2><div class="sterren" role="img" aria-label="${n} van 3 sterren">${sterren}</div><div class="uitslag">${r.meters}<small> m</small></div><div class="munten" aria-label="${beloning} munten erbij">${icoon.munt}<b>+<span id="muntteller">${rustig ? beloning : 0}</span></b></div>${gepakt}${extra ? `<div class="extra">${extra}</div>` : ''}${tipHtml}<div class="acties midden">${knoppen}</div>`, 'resultaat');
       if (rustig || !beloning) return;
       const teller = $('muntteller'), begin = performance.now() + sterMoment(0), duur = 900;
       const tel = nu => {
@@ -167,6 +198,10 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
     hud(rit, b, spanning) {
       $('afstand').textContent = Math.floor(Math.max(0, rit.s));
       $('hud').style.setProperty('--v', begrens(rit.s / b.lengteM));
+      const m = rit.munten || 0;
+      $('muntaantal').textContent = m;
+      if (m > laatsteMunten) { const t = $('muntteller-hud'); t.classList.remove('hup'); void t.offsetWidth; t.classList.add('hup'); }
+      laatsteMunten = m;
       $('spanmeter').style.setProperty('--s', begrens(spanning));
     }
   };

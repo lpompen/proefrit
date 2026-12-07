@@ -1,5 +1,5 @@
 // Cache-first voor de app-bestanden. CACHE_VERSIE moet gelijk blijven aan VERSION in js/versie.js.
-const CACHE_VERSIE = '1.2.0';
+const CACHE_VERSIE = '1.3.0';
 const CACHE = 'proefrit-v' + CACHE_VERSIE;
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png',
   './js/versie.js', './js/audio.js', './js/main.js', './js/sim.js', './js/banen.js', './js/levels.js', './js/opslag.js', './js/ui.js',

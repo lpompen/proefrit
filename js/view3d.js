@@ -1,9 +1,24 @@
 import * as THREE from './vendor/three.module.js';
+import * as BANEN_MOD from './banen.js';
+import * as SIM_MOD from './sim.js';
+
+// Rit-tijd voor bewegende versperringen = tick × DT, zelfde formule als sim en banen.js (namespace-import: veilig als de export er nog niet is).
+const DT_BEELD = SIM_MOD.DT ?? 1 / 120;
+const verschuivingVan = BANEN_MOD.verschuiving ?? ((o, t) => o.beweging ? o.beweging.slag * Math.sin(2 * Math.PI * (t / o.beweging.periode + o.beweging.fase)) : 0);
 
 // Weergave alleen: leest de rittoestand (s, x, y, v, vy, lucht) en tekent die. Geen spelregels hier.
 // Assen: three-z = -s (vooruit is -z), three-x = x, three-y = y.
 
 // Speelgoedpalet: verzadigde lucht, lichte weg en kleurig decor (kruin = boomkruinen, steen = stenen/rotsen).
+// Autolak per auto-id (zelfde kleuren als AUTOS in sim.js): vorm = silhouet, kleur = lak, streep = tweede kleur.
+const AUTO_LOOK = {
+  bolletje: { vorm: 'rond', kleur: '#b9ea3c' },
+  flits:    { vorm: 'laag', kleur: '#ffd23f', streep: '#15191d' },
+  zwever:   { vorm: 'vleugel', kleur: '#5ad1ff', streep: '#ffffff' },
+  beer:     { vorm: 'breed', kleur: '#c8702a', streep: '#2a1d16' },
+  tijger:   { vorm: 'sport', kleur: '#ff7a1a', streep: '#15191d' },
+};
+
 const THEMA = {
   meetstrook: { lucht: ['#2f9cf0', '#bfeaff'], heuvel: '#5fb36f', gras: ['#5cc24f', '#46ad42'], weg: '#6b7682', mist: '#d2efff', decor: 'bomen', zon: 0xfff2dc, kruin: ['#2fae4a', '#5cd35a'], struik: '#3fbf55', steen: '#e0b27a' },
   stuwdam:    { lucht: ['#2a8ae8', '#cdeeff'], heuvel: '#6fb08c', gras: ['#6cc25a', '#55ad4a'], weg: '#8d959c', mist: '#d6efff', decor: 'dam',   zon: 0xfff4e4, kruin: ['#28a457', '#7ad65a'], struik: '#52c45e', steen: '#e0b27a' },
@@ -122,6 +137,7 @@ export function maakWereld(canvas) {
   // ── Meetwagen: eigen ontwerp, compacte elektrische meetwagen met meetwiel, dakbalk en zwaailicht ──
   const auto = new THREE.Group(); scene.add(auto);
   const kantel = new THREE.Group(); auto.add(kantel);
+  const bolGroep = new THREE.Group(); kantel.add(bolGroep); // Bolletje: de oorspronkelijke wagen
   const lak = mat('#b9ea3c', { roughness: 0.28, metalness: 0.35, envMapIntensity: 1.2 });
   const accent = mat('#20313c', { roughness: 0.5, metalness: 0.2 });
   const glas = mat('#16303f', { roughness: 0.05, metalness: 0.6, envMapIntensity: 1.6 });
@@ -130,7 +146,7 @@ export function maakWereld(canvas) {
   const lampV = mat('#fff6d8', { emissive: '#fff1c0', emissiveIntensity: 2 });
   const lampA = mat('#ff4a3d', { emissive: '#ff2a1d', emissiveIntensity: 1.6 });
   const zwaai = mat('#ff9d2e', { emissive: '#ff8a10', emissiveIntensity: 1 });
-  const deel = (g, m, x, y, z, schaduw = true) => { const mesh = new THREE.Mesh(geo(g), m); mesh.position.set(x, y, z); mesh.castShadow = schaduw; mesh.receiveShadow = true; kantel.add(mesh); return mesh; };
+  const deel = (g, m, x, y, z, schaduw = true) => { const mesh = new THREE.Mesh(geo(g), m); mesh.position.set(x, y, z); mesh.castShadow = schaduw; mesh.receiveShadow = true; bolGroep.add(mesh); return mesh; };
   // Carrosserie: afgeronde romp, iets smaller naar voor en achter, motorkap loopt naar voren af.
   deel(rondeDoos(0.62, 0.22, 1.1, 0.19, (p, h) => {
     const t = p.z / h.z; p.x *= 1 - 0.07 * t * t;
@@ -149,10 +165,10 @@ export function maakWereld(canvas) {
   deel(rondeDoos(0.5, 0.03, 0.02, 0.025), lampA, 0, 0.6, 1.11, false);                 // lichtstrip achter
   for (const x of [-0.38, 0.38]) deel(rondeDoos(0.12, 0.045, 0.03, 0.035), lampV, x, 0.52, -1.1, false);
   deel(rondeDoos(0.36, 0.025, 0.05, 0.02), accent, 0, 1.1, 0.3);                       // dakbalk
-  const zwaailicht = new THREE.Mesh(bol, zwaai); zwaailicht.scale.set(0.08, 0.06, 0.08); zwaailicht.position.set(0, 1.15, 0.3); kantel.add(zwaailicht);
+  const zwaailicht = new THREE.Mesh(bol, zwaai); zwaailicht.scale.set(0.08, 0.06, 0.08); zwaailicht.position.set(0, 1.15, 0.3); bolGroep.add(zwaailicht);
   // Meetwiel op een arm achter de wagen: het kenmerk van een meetwagen.
   deel(rondeDoos(0.025, 0.025, 0.2, 0.02), velg, 0.46, 0.3, 1.3);
-  const meetwiel = new THREE.Group(); meetwiel.position.set(0.46, 0.15, 1.5); kantel.add(meetwiel);
+  const meetwiel = new THREE.Group(); meetwiel.position.set(0.46, 0.15, 1.5); bolGroep.add(meetwiel);
   const bandGeo = geo(new THREE.TorusGeometry(0.2, 0.105, 14, 28)); bandGeo.rotateY(Math.PI / 2);
   const velgGeo = geo(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 20)); velgGeo.rotateZ(Math.PI / 2);
   const naafGeo = geo(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 12)); naafGeo.rotateZ(Math.PI / 2);
@@ -165,7 +181,71 @@ export function maakWereld(canvas) {
     const v = new THREE.Mesh(velgGeo, velg), n = new THREE.Mesh(naafGeo, accent);
     w.add(t, v, n);
     for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(spaakGeo, accent); sp.rotation.x = i * Math.PI / 3; w.add(sp); }
-    kantel.add(w); wielen.push(w);
+    bolGroep.add(w); wielen.push(w);
+  }
+
+  // ── Vier andere auto's (eigen vorm en kleur); allemaal in kantel, alleen de gekozen is zichtbaar ──
+  const modellen = { bolletje: { groep: bolGroep, wielen } };
+  function wiel(groep, x, z, k = 1, breed = 1) {
+    const w = new THREE.Group(); w.position.set(x, 0.31 * k, z); w.scale.set(breed, k, k);
+    const t = new THREE.Mesh(bandGeo, band); t.castShadow = true;
+    const v = new THREE.Mesh(velgGeo, velg), n = new THREE.Mesh(naafGeo, accent);
+    w.add(t, v, n);
+    for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(spaakGeo, accent); sp.rotation.x = i * Math.PI / 3; w.add(sp); }
+    groep.add(w); return w;
+  }
+  function maakModel(id) {
+    const look = AUTO_LOOK[id], groep = new THREE.Group(), wl = [];
+    const lakM = mat(look.kleur, { roughness: 0.28, metalness: 0.35, envMapIntensity: 1.2 });
+    const strM = mat(look.streep, { roughness: 0.45, metalness: 0.15 });
+    const d = (g, m, x, y, z, schaduw = true) => { const mesh = new THREE.Mesh(geo(g), m); mesh.position.set(x, y, z); mesh.castShadow = schaduw; mesh.receiveShadow = true; groep.add(mesh); return mesh; };
+    const lampen = (y, zv, zA, bx = 0.38) => { for (const x of [-bx, bx]) d(rondeDoos(0.11, 0.04, 0.03, 0.03), lampV, x, y, zv, false); d(rondeDoos(bx + 0.1, 0.03, 0.02, 0.02), lampA, 0, y, zA, false); };
+    // z negatief = voor (rijrichting). Elke romp gaat naar voren smaller toelopen via vervorm.
+    if (look.vorm === 'laag') { // Flits: laag, lang, spitse neus, spoiler, zwarte bliksemstreep
+      d(rondeDoos(0.6, 0.15, 1.3, 0.13, (p, h) => { const t = p.z / h.z; if (t < 0) { const u = -t; p.x *= 1 - 0.5 * u * u; p.y -= 0.1 * u * u * (p.y > 0 ? 1 : 0.4); } }), lakM, 0, 0.42, 0);
+      d(rondeDoos(0.44, 0.12, 0.45, 0.1, (p, h) => { const u = (p.y / h.y + 1) / 2; p.x *= 1 - 0.2 * u; p.z += (p.z < 0 ? 0.2 : -0.1) * u; }), glas, 0, 0.62, 0.25);
+      d(rondeDoos(0.07, 0.012, 0.9, 0.01), strM, -0.14, 0.575, -0.3, false); d(rondeDoos(0.07, 0.012, 0.9, 0.01), strM, 0.14, 0.575, -0.3, false); // streep
+      d(rondeDoos(0.1, 0.012, 0.35, 0.01), strM, 0, 0.575, -0.95, false);
+      for (const x of [-0.45, 0.45]) d(rondeDoos(0.03, 0.17, 0.07, 0.02), strM, x, 0.66, 1.15);                                   // spoilerstijlen
+      d(rondeDoos(0.62, 0.025, 0.17, 0.02), strM, 0, 0.84, 1.18);                                                                // spoiler
+      lampen(0.46, -1.28, 1.32, 0.3);
+      for (const x of [-0.62, 0.62]) for (const z of [-0.85, 0.85]) wl.push(wiel(groep, x, z, 0.92));
+    } else if (look.vorm === 'vleugel') { // Zwever: plat, twee korte vleugeltjes opzij, vin achter, witte strepen
+      d(rondeDoos(0.52, 0.14, 1.15, 0.12, (p, h) => { const t = p.z / h.z; p.x *= 1 - 0.15 * Math.max(0, -t) ** 2; }), lakM, 0, 0.4, 0);
+      d(rondeDoos(0.4, 0.11, 0.42, 0.1, (p, h) => { const u = (p.y / h.y + 1) / 2; p.x *= 1 - 0.18 * u; p.z += (p.z < 0 ? 0.18 : -0.1) * u; }), glas, 0, 0.58, -0.15);
+      for (const x of [-0.12, 0.12]) d(rondeDoos(0.03, 0.01, 1.0, 0.008), strM, x, 0.545, 0.1, false);                           // strepen
+      for (const k of [-1, 1]) { const v = d(rondeDoos(0.45, 0.025, 0.28, 0.02), lakM, k * 0.95, 0.46, 0.15); v.rotation.z = -k * 0.08; d(rondeDoos(0.45, 0.012, 0.1, 0.01), strM, k * 0.95, 0.495, 0.05, false).rotation.z = -k * 0.08; } // vleugeltjes
+      d(rondeDoos(0.025, 0.2, 0.28, 0.02), lakM, 0, 0.68, 0.98);                                                                 // vin
+      lampen(0.43, -1.13, 1.14, 0.32);
+      for (const x of [-0.55, 0.55]) for (const z of [-0.7, 0.7]) wl.push(wiel(groep, x, z, 0.85, 0.9));
+    } else if (look.vorm === 'breed') { // Beer: breed en hoog, grote bumper, dikke banden
+      d(rondeDoos(0.78, 0.3, 1.05, 0.2, (p, h) => { const t = p.z / h.z; if (p.y > 0 && t < -0.3) p.y -= 0.1 * ((-t - 0.3) / 0.7) * (p.y / h.y); }), lakM, 0, 0.62, 0);
+      d(rondeDoos(0.62, 0.22, 0.52, 0.16, (p, h) => { const u = (p.y / h.y + 1) / 2; p.x *= 1 - 0.14 * u; if (p.z < 0) p.z += 0.2 * u; }), glas, 0, 1.0, 0.15);
+      d(rondeDoos(0.86, 0.12, 0.12, 0.08), strM, 0, 0.42, -1.1);                                                                  // grote voorbumper
+      d(rondeDoos(0.84, 0.1, 0.1, 0.07), strM, 0, 0.42, 1.08);
+      for (const x of [-0.3, 0.3]) d(rondeDoos(0.12, 0.04, 0.03, 0.03), lampV, x, 0.66, -1.06, false);
+      d(rondeDoos(0.68, 0.02, 0.3, 0.015), strM, 0, 0.94, 0.2, false);                                                           // reling op het dak (dakplaat)
+      for (const x of [-0.88, 0.88]) for (const z of [-0.7, 0.7]) wl.push(wiel(groep, x, z, 1.3, 1.5));
+    } else { // sport — Tijger: laag, sportief, grote achtervleugel, zwarte strepen
+      d(rondeDoos(0.62, 0.17, 1.22, 0.15, (p, h) => { const t = p.z / h.z; p.x *= 1 - 0.1 * t * t; if (p.y > 0 && t < -0.2) p.y -= 0.12 * Math.min(1, (-t - 0.2) / 0.8) * (p.y / h.y); }), lakM, 0, 0.45, 0);
+      d(rondeDoos(0.45, 0.14, 0.5, 0.12, (p, h) => { const u = (p.y / h.y + 1) / 2; p.x *= 1 - 0.2 * u; p.z += (p.z < 0 ? 0.24 : -0.12) * u; }), glas, 0, 0.66, 0.2);
+      for (const x of [-0.2, 0.2]) d(rondeDoos(0.06, 0.012, 1.1, 0.01), strM, x, 0.625, -0.1, false);                             // twee strepen
+      for (const x of [-0.5, 0.5]) d(rondeDoos(0.03, 0.2, 0.06, 0.02), strM, x, 0.7, 1.12);
+      d(rondeDoos(0.7, 0.03, 0.2, 0.02), lakM, 0, 0.94, 1.14); d(rondeDoos(0.7, 0.012, 0.2, 0.01), strM, 0, 0.965, 1.14, false); // achtervleugel
+      lampen(0.5, -1.21, 1.23, 0.34);
+      for (const x of [-0.62, 0.62]) for (const z of [-0.78, 0.78]) wl.push(wiel(groep, x, z, 0.98));
+    }
+    groep.visible = false; kantel.add(groep);
+    return { groep, wielen: wl };
+  }
+  for (const id of Object.keys(AUTO_LOOK)) if (id !== 'bolletje') modellen[id] = maakModel(id);
+  let autoId = 'bolletje';
+  /** Kies welke auto er te zien is (onbekend id = bolletje). Ook via toon(rit, b, opties, { autoId }) of rit.autoId; ook als wereld.kiesAuto(id). */
+  function kiesAuto(id) {
+    if (!modellen[id]) id = 'bolletje';
+    if (id === autoId && modellen[id].groep.visible) return;
+    autoId = id;
+    for (const [k, m] of Object.entries(modellen)) m.groep.visible = k === id;
   }
 
   const schaduwMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }); mats.push(schaduwMat);
@@ -180,14 +260,16 @@ export function maakWereld(canvas) {
   const vonkMat = new THREE.MeshBasicMaterial({ color: '#ffb02e' }); mats.push(vonkMat);
   const confettiMats = ['#ff4f6d', '#ffd23f', '#3ec1ff', '#7ae04a', '#b06dff'].map(k => { const m = new THREE.MeshBasicMaterial({ color: k, side: THREE.DoubleSide }); mats.push(m); return m; });
   const deeltjes = [];
-  const maakDeeltje = (m, soort) => { const d = new THREE.Mesh(soort === 'vonk' ? bol : doos, m); d.visible = false; d.userData = { soort, leeft: 0, v: new THREE.Vector3(), draai: 0 }; scene.add(d); deeltjes.push(d); return d; };
+  const maakDeeltje = (m, soort) => { const d = new THREE.Mesh(soort !== 'confetti' ? bol : doos, m); d.visible = false; d.userData = { soort, leeft: 0, v: new THREE.Vector3(), draai: 0 }; scene.add(d); deeltjes.push(d); return d; };
+  const glansMat = new THREE.MeshBasicMaterial({ color: '#ffe066' }); mats.push(glansMat);
   for (let i = 0; i < 16; i++) maakDeeltje(vonkMat, 'vonk');
+  for (let i = 0; i < 24; i++) maakDeeltje(glansMat, 'glans');
   for (let i = 0; i < 48; i++) maakDeeltje(confettiMats[i % confettiMats.length], 'confetti');
   function strooi(soort, n, x, y, z) {
     for (const d of deeltjes) {
       if (!n) break;
       if (d.userData.soort !== soort || d.visible) continue;
-      const u = d.userData, vonk = soort === 'vonk'; n--;
+      const u = d.userData, vonk = soort !== 'confetti'; n--;
       d.visible = true; d.position.set(x + (Math.random() - 0.5) * (vonk ? 0.6 : 3), y, z + (Math.random() - 0.5) * (vonk ? 0.6 : 2));
       u.leeft = vonk ? 0.35 + Math.random() * 0.25 : 2.2 + Math.random();
       u.v.set((Math.random() - 0.5) * (vonk ? 6 : 4), vonk ? 1.5 + Math.random() * 3 : 4 + Math.random() * 3, (Math.random() - 0.5) * (vonk ? 6 : 2));
@@ -200,7 +282,7 @@ export function maakWereld(canvas) {
       if (!d.visible) continue;
       const u = d.userData; u.leeft -= dt;
       if (u.leeft <= 0) { d.visible = false; continue; }
-      if (u.soort === 'vonk') u.v.y -= 9 * zk * dt; else { u.v.y = Math.max(-1.6 * zk, u.v.y - 6 * zk * dt); u.v.x *= 0.98; }
+      if (u.soort !== 'confetti') u.v.y -= (u.soort === 'glans' ? 3 : 9) * zk * dt; else { u.v.y = Math.max(-1.6 * zk, u.v.y - 6 * zk * dt); u.v.x *= 0.98; }
       d.position.addScaledVector(u.v, dt);
       if (u.soort === 'confetti') { d.rotation.x += u.draai * dt; d.rotation.y += u.draai * 0.7 * dt; }
     }
@@ -208,18 +290,19 @@ export function maakWereld(canvas) {
   let vorigeBotsingen = 0, vorigeFinish = false;
 
   const baanGroep = new THREE.Group(); scene.add(baanGroep);
-  let katapult = null;
+  let katapult = null, beweegLijst = [], muntLijst = [], boostTexs = [];
   const baanMats = [], texs = [];
   let envRT = null;
   const tex = t => { texs.push(t); return t; };
   const bmat = (kleur, extra = {}) => { const m = new THREE.MeshStandardMaterial({ color: kleur, roughness: 0.85, ...extra }); baanMats.push(m); return m; };
-  let ruimte = false, zk = 1, valStart = null;
+  let ruimte = false, zk = 1, valStart = null, vx = 0;
   let huidigeBaan, vorigeTijd = 0, eerste = true, afmeting = '', wielHoek = 0, vorigeS = 0, vorigeX = 0, rol = 0, neig = 0, traag = 0;
   const gewenst = new THREE.Vector3(), tijdelijk = new THREE.Vector3(), richting = new THREE.Vector3(), omhoog = new THREE.Vector3(0, 1, 0);
 
   function wisBaan() {
-    baanGroep.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.isPoints) o.geometry.dispose(); });
+    baanGroep.traverse(o => { if (o.isMesh && o.geometry.userData.baan) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.isPoints) o.geometry.dispose(); });
     baanGroep.clear();
+    beweegLijst = []; muntLijst = []; boostTexs = [];
     for (const t of texs.splice(0)) t.dispose();
     for (const m of baanMats.splice(0)) m.dispose();
     if (envRT) { envRT.dispose(); envRT = null; }
@@ -337,6 +420,13 @@ export function maakWereld(canvas) {
         bord.scale.set(1.4, 0.7, 0.05); bord.position.set(g.halveBreedte + 1.3, y + 1.7, -(g.sStart - 2)); bord.castShadow = true; baanGroep.add(bord);
         box(baanGroep, pijlerM, g.halveBreedte + 1.3, y + 0.7, -(g.sStart - 2), 0.08, 1.6, 0.08);
       }
+      // Schansje: kort, steil stuk omhoog krijgt een geel-zwarte strook vlak voor de rand.
+      if (lengte <= 4.5 && hoogte >= 0.5) {
+        const tl = tex(streepTex()); tl.repeat.set(g.halveBreedte * 1.5, 1);
+        const rg = new THREE.Group(); rg.rotation.x = helling; rg.position.set(0, g.starthoogte + hoogte * 0.88 + 0.02, -(g.sStart + lengte * 0.88));
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(g.halveBreedte * 2, 0.7), bmat('#ffffff', { map: tl, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        pl.geometry.userData.baan = true; pl.rotation.x = -Math.PI / 2; pl.receiveShadow = true; rg.add(pl); baanGroep.add(rg);
+      }
     }
     // Aanloop achter de startlijn (alleen beeld) met startlijn en lanceerblok.
     { const g = b.segmenten[0], t = wegT.clone(); t.needsUpdate = true; t.repeat.set(1, 24 / 6); texs.push(t);
@@ -366,15 +456,50 @@ export function maakWereld(canvas) {
       box(baanGroep, pijlerM, hb + 1.0, y + 0.5, -s, 0.06, 1.0, 0.06);
     }
 
-    // Obstakels: gestreepte versperring op voetjes.
+    // Obstakels: gestreepte versperring op voetjes. Bewegende (o.beweging) staan in een eigen groep die heen en weer schuift.
     const streep = tex(streepTex()); streep.repeat.set(2, 1);
     for (const o of b.obstakels) {
-      const s = (o.sStart + o.sEind) / 2, y = hoogteOp(b, s) ?? 0, w = o.xMax - o.xMin;
-      const m = bmat('#ffffff', { map: streep, roughness: 0.5, ...(ruimte ? { emissive: '#ff8a10', emissiveIntensity: 0.7 } : {}) });
-      box(baanGroep, m, (o.xMin + o.xMax) / 2, y + o.hoogte * 0.62, -s, w, o.hoogte * 0.5, 0.35);
-      for (const x of [o.xMin + 0.2, o.xMax - 0.2]) box(baanGroep, ruimte ? neonR : zijM, x, y + o.hoogte * 0.3, -s, 0.12, o.hoogte * 0.6, o.sEind - o.sStart);
-      const lamp = new THREE.Mesh(bol, bmat('#ff8a10', { emissive: '#ff6a00', emissiveIntensity: 1.5 }));
-      lamp.scale.setScalar(0.09); lamp.position.set(o.xMax - 0.2, y + o.hoogte + 0.05, -s); baanGroep.add(lamp);
+      const s = (o.sStart + o.sEind) / 2, y = hoogteOp(b, s) ?? 0, w = o.xMax - o.xMin, beweegt = !!o.beweging;
+      const og = new THREE.Group(); baanGroep.add(og);
+      const m = bmat('#ffffff', { map: streep, color: beweegt ? '#a8e6ff' : '#ffffff', roughness: 0.5, ...(ruimte ? { emissive: '#ff8a10', emissiveIntensity: 0.7 } : {}) });
+      box(og, m, (o.xMin + o.xMax) / 2, y + o.hoogte * 0.62, -s, w, o.hoogte * 0.5, 0.35);
+      for (const x of [o.xMin + 0.2, o.xMax - 0.2]) box(og, ruimte ? neonR : zijM, x, y + o.hoogte * 0.3, -s, 0.12, o.hoogte * 0.6, o.sEind - o.sStart);
+      const lamp = new THREE.Mesh(bol, bmat(beweegt ? '#3ee0ff' : '#ff8a10', { emissive: beweegt ? '#12b8e0' : '#ff6a00', emissiveIntensity: 1.5 }));
+      lamp.scale.setScalar(0.09); lamp.position.set(o.xMax - 0.2, y + o.hoogte + 0.05, -s); og.add(lamp);
+      if (beweegt) beweegLijst.push({ o, groep: og });
+    }
+
+    // Zones: modder (bruin, remt) en boostpijlen (versnellen), over de hele breedte van het wegdek.
+    const modderT = tex(canvasTex(128, 128, (g, w, h) => {
+      ruis(g, w, h, ruimte ? '#4a2f3a' : '#6a4426', 0.35, r, 3);
+      for (let i = 0; i < 14; i++) { g.fillStyle = ruimte ? 'rgba(120,70,90,0.55)' : 'rgba(150,100,60,0.5)'; g.beginPath(); g.ellipse(r() * w, r() * h, 6 + r() * 12, 3 + r() * 6, r() * 3, 0, 7); g.fill(); }
+    }, true));
+    const boostBasis = tex(canvasTex(128, 128, (g, w, h) => {
+      g.fillStyle = ruimte ? '#102a55' : '#1d3b6e'; g.fillRect(0, 0, w, h);
+      g.fillStyle = ruimte ? '#38e8ff' : '#ffe14a';
+      for (const dy of [0, 44]) { g.beginPath(); g.moveTo(w / 2, 14 + dy); g.lineTo(w - 22, 54 + dy); g.lineTo(w - 44, 54 + dy); g.lineTo(w / 2, 32 + dy); g.lineTo(44, 54 + dy); g.lineTo(22, 54 + dy); g.fill(); }
+    }, true));
+    for (const z of b.zones ?? []) {
+      const lz = z.sEind - z.sStart, sm = (z.sStart + z.sEind) / 2, g = b.segmenten.find(q => sm >= q.sStart && sm <= q.sEind);
+      if (!g || g.steun === false) continue;
+      const hb = g.halveBreedte, y = hoogteOp(b, sm) ?? 0, modder = z.soort === 'modder';
+      const t = (modder ? modderT : boostBasis).clone(); t.needsUpdate = true; t.repeat.set(modder ? hb : 1, modder ? lz / 2 : lz / 2.5); texs.push(t);
+      if (!modder) boostTexs.push(t); // schuift in toon() naar voren
+      const vl = new THREE.Mesh(new THREE.PlaneGeometry(hb * 2 - 0.1, lz), bmat('#ffffff', { map: t, roughness: modder ? 1 : 0.4, ...(modder ? {} : { emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.55 }), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      vl.geometry.userData.baan = true; vl.rotation.x = -Math.PI / 2; vl.position.set(0, y + 0.035, -sm); vl.receiveShadow = true; baanGroep.add(vl);
+    }
+
+    // Munten: draaiende gouden schijfjes die verdwijnen zodra ze gepakt zijn (rit.gepakt).
+    { const munt = bmat('#ffc82e', { emissive: '#ff9f00', emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.25 });
+      const rand = new THREE.CylinderGeometry(0.34, 0.34, 0.08, 20); rand.rotateX(Math.PI / 2); rand.userData.baan = true;
+      const kern = new THREE.CylinderGeometry(0.22, 0.22, 0.11, 20); kern.rotateX(Math.PI / 2); kern.userData.baan = true;
+      const kernM = bmat('#ffe98a', { emissive: '#ffcf33', emissiveIntensity: 0.8, metalness: 0.5, roughness: 0.3 });
+      for (const m of b.munten ?? []) {
+        const g = new THREE.Group(), y = hoogteOp(b, m.s) ?? 0;
+        const a = new THREE.Mesh(rand, munt), c = new THREE.Mesh(kern, kernM); a.castShadow = true; g.add(a, c);
+        g.position.set(m.x, y + 0.6 + 0.35, -m.s); baanGroep.add(g);
+        muntLijst.push({ id: m.id, groep: g, y: g.position.y, fase: (m.s * 0.37) % 6.28 });
+      }
     }
 
     // Finishpoort met geblokte lijn en doek.
@@ -442,6 +567,7 @@ export function maakWereld(canvas) {
     toon(rit, b, opties = {}, extra = {}) {
       opties = opties || {}; extra = extra || {};
       if (huidigeBaan !== b) bouw(b);
+      const eerste0 = eerste;
       const nu = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, nu - vorigeTijd)); vorigeTijd = nu;
       // Zuinige stand op trage toestellen: 3 s onder ~30 beelden per seconde → zonder schaduwen en op lagere resolutie.
       if (renderer.shadowMap.enabled) { traag = dt > 0.034 ? traag + dt : Math.max(0, traag - dt); if (traag > 3) { renderer.shadowMap.enabled = false; afmeting = 'zuinig'; } }
@@ -455,13 +581,16 @@ export function maakWereld(canvas) {
         renderer.setSize(canvas.clientWidth || 360, canvas.clientHeight || 800, false);
         camera.aspect = (canvas.clientWidth || 360) / (canvas.clientHeight || 800); camera.updateProjectionMatrix();
       }
-      if (eerste) { vorigeS = rit.s; vorigeX = rit.x; }
-      const ds = rit.s - vorigeS, dx = rit.x - vorigeX; vorigeS = rit.s; vorigeX = rit.x;
+      kiesAuto(extra.autoId ?? opties.autoId ?? rit.autoId ?? autoId);
+      // Alleen weergave: een zijwaartse sprong (trechter bij een smal stuk) wordt zacht ingehaald i.p.v. direct.
+      if (eerste || opties.reset) vx = rit.x; else if (Math.abs(rit.x - vx) > 0.25) vx += (rit.x - vx) * (1 - Math.exp(-dt / 0.06)); else vx = rit.x;
+      if (eerste) { vorigeS = rit.s; vorigeX = vx; }
+      const ds = rit.s - vorigeS, dx = vx - vorigeX; vorigeS = rit.s; vorigeX = vx;
 
       // Wagen: positie, draaiende wielen, neus mee met helling of vlucht, lichte rol bij sturen.
-      auto.position.set(rit.x, rit.y, -rit.s);
+      auto.position.set(vx, rit.y, -rit.s);
       wielHoek -= ds / 0.3;
-      for (const w of wielen) w.rotation.x = wielHoek;
+      for (const w of modellen[autoId].wielen) w.rotation.x = wielHoek;
       meetwiel.rotation.x = wielHoek * 2.2;
       const grond = hoogteOp(b, rit.s);
       const hVoor = hoogteOp(b, rit.s + 1), hAchter = hoogteOp(b, rit.s - 1);
@@ -475,7 +604,7 @@ export function maakWereld(canvas) {
       const zweeft = ruimte && rit.fase === 'klaar' && rit.oorzaak === 'val';
       if (zweeft) {
         valStart ??= nu; const t = nu - valStart;
-        auto.position.set(rit.x + t * 0.9, Math.max(-3, rit.y) + t * 1.2, -rit.s - t * 3);
+        auto.position.set(vx + t * 0.9, Math.max(-3, rit.y) + t * 1.2, -rit.s - t * 3);
         kantel.rotation.set(t * 0.7, t * 0.5, t * 0.9);
         auto.scale.setScalar(Math.max(0.1, 1 - t * 0.22));
       } else { valStart = null; auto.scale.setScalar(1); }
@@ -486,12 +615,12 @@ export function maakWereld(canvas) {
       schaduw.visible = yS != null;
       if (yS != null) {
         const afstand = Math.max(0, rit.y - yS), k = 1 + afstand * 0.05;
-        schaduw.position.set(rit.x, yS + 0.025, -rit.s); schaduw.scale.set(0.75 * k, 1.2 * k, 1);
+        schaduw.position.set(vx, yS + 0.025, -rit.s); schaduw.scale.set(0.75 * k, 1.2 * k, 1);
         schaduwMat.opacity = 0.32 / (1 + afstand * 0.3);
       }
 
       // Camera: vaste horizon, volgt met tijdgebaseerde demping (0,18 s).
-      gewenst.set(rustig ? 0 : rit.x * 0.55, Math.max(-3, rit.y) + 4.2, -rit.s + 8.2);
+      gewenst.set(rustig ? 0 : vx * 0.55, Math.max(-3, rit.y) + 4.2, -rit.s + 8.2);
       camera.position.lerp(gewenst, eerste || opties.reset ? 1 : 1 - Math.exp(-dt / 0.18));
       camera.lookAt(camera.position.x, camera.position.y - 3.3, camera.position.z - 13);
       eerste = false;
@@ -502,9 +631,22 @@ export function maakWereld(canvas) {
       stof.visible = !weinigEffect && rit.v > 2 && !rit.lucht && grond != null;
       if (stof.visible) stof.children.forEach((p, i) => {
         const t = (nu * 1.6 + i / stof.children.length) % 1, kant = i % 2 ? 1 : -1;
-        p.position.set(rit.x + kant * (0.6 + t * 0.5) + Math.sin(i * 17) * 0.1, (grond ?? rit.y) + 0.15 + t * 0.45, -rit.s + 1.0 + t * 2.6);
+        p.position.set(vx + kant * (0.6 + t * 0.5) + Math.sin(i * 17) * 0.1, (grond ?? rit.y) + 0.15 + t * 0.45, -rit.s + 1.0 + t * 2.6);
         p.scale.setScalar((0.03 + t * 0.09) * Math.min(1, rit.v / 18));
       });
+
+      // Bewegende versperringen: zelfde rit-tijd als de sim (tick × DT); vóór de lancering t = 0.
+      const rt = (rit.tick || 0) * DT_BEELD;
+      for (const e of beweegLijst) e.groep.position.x = verschuivingVan(e.o, rt);
+      if (!rustig) for (const t of boostTexs) t.offset.y = (t.offset.y - dt * 1.3) % 1;
+      // Munten: draaien en dobberen; gepakte munten verdwijnen met een gouden sprankel.
+      const gepakt = rit.gepakt;
+      for (const m of muntLijst) {
+        const weg = !!gepakt && gepakt.includes(m.id);
+        if (weg && m.groep.visible && !eerste0 && !weinigEffect) strooi('glans', 6, m.groep.position.x, m.groep.position.y, m.groep.position.z);
+        m.groep.visible = !weg;
+        if (!weg) { m.groep.rotation.y = nu * 3 + m.fase; m.groep.position.y = m.y + (rustig ? 0 : Math.sin(nu * 2.4 + m.fase) * 0.06); }
+      }
 
       // Katapult-elastiek: van elke paal naar een punt achter de wagen, verder naar achteren bij meer spanning.
       if (katapult) {
@@ -527,6 +669,7 @@ export function maakWereld(canvas) {
       beweegDeeltjes(dt);
       renderer.render(scene, camera);
     },
+    kiesAuto,
     verwijder() { wisBaan(); pmrem.dispose(); geoms.forEach(g => g.dispose()); mats.forEach(m => m.dispose()); renderer.dispose(); },
   };
 }

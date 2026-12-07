@@ -81,11 +81,11 @@ p{margin:0}
 .ster .vol{fill:var(--geel);stroke:#a86f00;stroke-width:3;stroke-linejoin:round;transform-box:fill-box;transform-origin:center}
 
 /* Onderdeelkaarten */
-.onderdelen{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px}
+.onderdelen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
 .onderdeel{--kleur:#7a5cf0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;border-radius:26px;background:#fff;box-shadow:inset 0 0 0 3px #1d2b3a14}
 .onderdeel-icoon{display:grid;place-items:center;width:68px;height:68px;border-radius:50%;background:var(--kleur);color:#fff}
 .onderdeel-icoon svg{width:42px;height:42px}
-.niveau{display:flex;gap:6px}
+.niveau{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .niveau i{width:16px;height:16px;border-radius:50%;background:#1d2b3a26}
 .niveau i.aan{background:var(--kleur)}
 .prijs{display:inline-flex;align-items:center;gap:4px;min-height:32px;font-size:26px;font-weight:900}
@@ -170,3 +170,38 @@ p{margin:0}
 @media(max-height:760px){#panelen{inset:calc(70px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}.paneel{padding:14px}.kop{margin-bottom:10px}.banen{gap:10px}.tegel{min-height:112px;padding:8px 4px}.tegel-icoon svg{width:40px;height:40px}.tegel-sterren svg{width:22px;height:22px}.onderdelen{margin-top:14px;gap:8px}.onderdeel{padding:8px 6px;gap:6px}.onderdeel-icoon{width:56px;height:56px}.onderdeel-icoon svg{width:34px;height:34px}.acties{margin-top:14px}.start,.rond{min-height:76px}.rond{width:76px}.afstand b{font-size:44px}}
 @media(max-height:700px){.kop h2{font-size:28px}.saldo{font-size:26px}.saldo svg{width:36px;height:36px}.tegel{min-height:96px;gap:3px}.tegel-icoon svg{width:34px;height:34px}.onderdeel-icoon{width:46px;height:46px}.onderdeel-icoon svg{width:30px;height:30px}.prijs{min-height:28px;font-size:22px}.prijs svg{width:24px;height:24px}.start,.rond{min-height:68px}.rond{width:68px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.hand,.rijhand,#rijhint,.sterren .vol{animation:none}button{transition:none}}
+
+/* 1.3: autowinkel, munten-teller en gepakte munten */
+.autorij{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;margin-bottom:6px;scroll-snap-type:x proximity}
+.autotegel{--kleur:#b9ea3c;flex:none;scroll-snap-align:start;width:128px;min-height:196px;flex-direction:column;justify-content:flex-start;gap:4px;padding:8px 6px;border-radius:24px;background:#fff;box-shadow:0 6px 0 #0000002e,inset 0 0 0 3px #1d2b3a14}
+.autotegel.gekozen{box-shadow:0 6px 0 #0000002e,inset 0 0 0 6px var(--inkt)}
+.autotegel.dicht:disabled{filter:grayscale(.85);opacity:.7}
+.autotegel.kan{box-shadow:0 6px 0 var(--groen-donker),inset 0 0 0 5px var(--groen)}
+.autoplaatje svg{width:104px;height:66px}
+.bonus{display:flex;gap:4px;justify-content:center}
+.bonusje{--kleur:#7a5cf0;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--kleur)}
+.bonusje.nul{opacity:.3}
+.bonusje>svg{width:24px;height:24px}
+.bsterren{display:flex;min-height:12px}
+.bsterren svg{width:11px;height:11px}
+.bsterren .vol{fill:var(--geel);stroke:#a86f00;stroke-width:3}
+.autonaam{font-size:20px;font-weight:900;line-height:1}
+.vinkje{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--groen);color:#fff}
+.vinkje.leeg{background:transparent}
+.vinkje svg{width:22px;height:22px}
+.autoprijs{display:inline-flex;align-items:center;gap:2px;font-size:22px;font-weight:900}
+.autoprijs svg{width:22px;height:22px}
+.autotegel.wiebel{animation:wiebel 1.4s ease-in-out infinite}
+@keyframes wiebel{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-3deg)}80%{transform:rotate(3deg)}90%{transform:rotate(-2deg)}}
+.autorij+.levelkaart{margin-top:6px}
+.uitleg{display:grid;gap:12px;justify-items:center}
+.uitleg p{font-size:24px;font-weight:700}
+.uitleg-auto svg{width:150px;height:96px}
+.muntteller{justify-self:start;display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:2px 16px 2px 6px;box-shadow:var(--schaduw);font-size:32px;font-weight:900;font-variant-numeric:tabular-nums}
+.muntteller svg{width:38px;height:38px}
+.muntteller.hup{animation:hup .3s ease-out}
+@keyframes hup{40%{transform:translateY(-8px) scale(1.12)}}
+.gepakt{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;margin-top:8px}
+.gepakt svg{width:26px;height:26px}
+.gepakt .mis{opacity:.25;filter:grayscale(1)}
+@media(prefers-reduced-motion:reduce){.autotegel.wiebel,.muntteller.hup{animation:none}}

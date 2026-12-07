@@ -2,7 +2,8 @@
 // Assen: s = langs de baan, x = dwars (0 = midden), y = hoogte. Eenheid: meter.
 // De finishlijn ligt op s = lengteM; finishBreedte is de TOTALE breedte van de poort (|x| <= finishBreedte / 2).
 // Een opening is een segment met steun:false (en opening:true): daar is geen wegdek.
-// Optioneel veld zwaartekracht (m/s², standaard 9,81 in sim.js). De 100 levels staan in levels.js en melden zich hier aan (registreerBanen).
+// Optionele velden: zwaartekracht (m/s², standaard 9,81 in sim.js), zones [{id, soort: 'modder'|'boost', sStart, sEind}],
+// munten [{id, s, x}] en per obstakel beweging {slag, periode, fase}. De 100 levels staan in levels.js en melden zich hier aan (registreerBanen).
 
 export const seg = (sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun = true) =>
   ({ sStart, sEind, starthoogte, eindhoogte, halveBreedte, grip, steun, opening: !steun });
@@ -39,8 +40,37 @@ export function valideerBaan(b) {
     f(o.sEind > o.sStart && o.sStart >= 0, `obstakel ${o.id}: s-bereik ongeldig`);
     f(o.xMax > o.xMin, `obstakel ${o.id}: dwarsbereik ongeldig`);
     f(o.hoogte > 0, `obstakel ${o.id}: hoogte moet positief zijn`);
+    if (o.beweging) {
+      const { slag, periode, fase } = o.beweging;
+      const hb = segmentBij(b, o.sStart)?.halveBreedte ?? 0;
+      f(getal(slag) && slag >= 0 && getal(periode) && periode > 0 && getal(fase) && fase >= 0 && fase < 1, `obstakel ${o.id}: beweging ongeldig`);
+      f(o.xMin - slag >= -hb && o.xMax + slag <= hb, `obstakel ${o.id}: beweging valt buiten de weg`);
+    }
+  }
+  const zoneIds = new Set();
+  (b.zones ?? []).forEach((z, i, lijst) => {
+    f(z.id && !zoneIds.has(z.id), `zone-id dubbel of leeg: ${z.id}`);
+    zoneIds.add(z.id);
+    f(z.soort === 'modder' || z.soort === 'boost', `zone ${z.id}: soort ongeldig`);
+    f(z.sStart >= 0 && z.sEind > z.sStart && z.sEind <= b.lengteM, `zone ${z.id}: s-bereik ongeldig`);
+    if (i > 0) f(z.sStart >= lijst[i - 1].sEind, `zone ${z.id}: overlapt de vorige`);
+  });
+  const muntIds = new Set();
+  for (const m of b.munten ?? []) {
+    f(m.id && !muntIds.has(m.id), `munt-id dubbel of leeg: ${m.id}`);
+    muntIds.add(m.id);
+    f(getal(m.s) && getal(m.x) && m.s >= 0 && m.s <= b.lengteM, `munt ${m.id}: positie ongeldig`);
   }
   return b;
+}
+
+// Verschuiving (m, dwars) van een bewegend obstakel op rit-tijd t (s); zonder `beweging` staat het stil.
+export const verschuiving = (o, t) => (o.beweging ? o.beweging.slag * Math.sin(2 * Math.PI * (t / o.beweging.periode + o.beweging.fase)) : 0);
+
+// Zone (modder of boost) die s bevat, of null. Oude banen hebben geen `zones`.
+export function zoneBij(b, s) {
+  for (const z of b.zones ?? []) if (s >= z.sStart && s < z.sEind) return z;
+  return null;
 }
 
 export const BANEN = [

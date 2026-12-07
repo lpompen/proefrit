@@ -12,12 +12,13 @@ const MAX_CONTACTEN = 2;
 const CONTACT_MIN_MS = 90;
 const LUS_FADE = 0.12;
 
-export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster', 'zweef'];
+export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster', 'zweef', 'munt', 'modder', 'boost'];
 
 let ctx = null, master = null, galm = null, aan = true, ruisBuf = null;
 let lus = null;
 let contacten = [];
 let laatsteContact = -1e9;
+let muntReeks = 0, laatsteMunt = -1e9;
 let eenmalig = new Set();           // 'finish' / 'verlies' per rit
 let stemmen = new Set();            // alle ritstemmen, om bij herstart te stoppen
 
@@ -146,6 +147,23 @@ export function speel(naam, opties) {
       toon(520, 130, 1.6, FINISH_NIVEAU * 0.3, t, { aanzet: 0.15, metGalm: true });
       toon(782, 195, 1.8, FINISH_NIVEAU * 0.12, t + 0.1, { aanzet: 0.2, metGalm: true });
       break;
+    case 'munt': { // helder 'pling' in twee tonen; elke munt iets hoger in een snelle reeks (max. 5 stapjes)
+      const nu = ctx.currentTime;
+      muntReeks = nu - laatsteMunt < 0.6 ? Math.min(muntReeks + 1, 5) : 0; laatsteMunt = nu;
+      const f = 987.77 * Math.pow(2, muntReeks / 12);
+      toon(f, f, 0.07, CONTACT_NIVEAU * 0.35, t, { type: 'triangle', aanzet: 0.004 });
+      bel(f * 1.5, 0.22, CONTACT_NIVEAU * 0.45, t + 0.06);
+      break;
+    }
+    case 'modder': // zacht, laag 'sploerp' met doffe ruis
+      if (!contactToegestaan(0.3, t)) return;
+      ruis(0.28, CONTACT_NIVEAU * 0.45, 420, 160, t, { aanzet: 0.04 });
+      toon(150, 90, 0.2, CONTACT_NIVEAU * 0.3, t, { aanzet: 0.03 });
+      break;
+    case 'boost': // vrolijke opwaartse zwiep
+      ruis(0.38, CONTACT_NIVEAU * 0.4, 500, 3000, t, { type: 'bandpass', aanzet: 0.05 });
+      toon(260, 620, 0.3, CONTACT_NIVEAU * 0.35, t, { aanzet: 0.04, metGalm: true });
+      break;
     case 'ster': // klein belletje
       bel(1318.5, 0.3, CONTACT_NIVEAU * 0.5, t);
       break;
@@ -201,5 +219,5 @@ export function stopRitgeluid() {
 export function nieuweRit() {
   stopRitgeluid();
   stemmen.forEach(s => { try { s.stop(); } catch (e) { /* al gestopt */ } });
-  stemmen.clear(); contacten = []; laatsteContact = -1e9; eenmalig = new Set();
+  stemmen.clear(); contacten = []; laatsteContact = -1e9; muntReeks = 0; laatsteMunt = -1e9; eenmalig = new Set();
 }
