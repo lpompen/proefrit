@@ -1,9 +1,10 @@
 // Proefrit: lokale opslag (één versiegebonden JSON-snapshot onder localStorage-sleutel 'proefrit-v1').
-// betaal(), koop(), koopAuto() en kiesAuto() wijzigen de meegegeven snapshot ter plekke én geven hem terug in het resultaat.
+// betaal(), koop(), koopAuto() en kiesAuto() (en koopPimp()/kiesPimp() in pimp.js) wijzigen de meegegeven snapshot ter plekke én geven hem terug in het resultaat.
 import { MAX_NIVEAU, kost, beloning } from './sim.js';
+import { CATALOGUS, STANDAARD_KEUZE, pimpVan } from './pimp.js';
 
 export const SLEUTEL = 'proefrit-v1';
-export const SCHEMA_VERSIE = 4;
+export const SCHEMA_VERSIE = 5;
 const ONDERDELEN = ['C', 'L', 'R'];
 // shortcut: wereldvolgorde staat hier dubbel met levels.js (WERELDEN); de test in opslag.test.js bewaakt de gelijkheid.
 const WERELDEN = ['meetstrook', 'stuwdam', 'zoutvlakte', 'kloofbrug', 'ruimte'];
@@ -14,9 +15,13 @@ const START_LEVEL = 'meetstrook:1';
 // shortcut: startsaldo staat hier dubbel met START_SALDO in sim.js (T2 bouwt parallel); de test bewaakt de gelijkheid.
 const START_SALDO = 10;
 const START_AUTO = 'bolletje';
+// shortcut: boete per flits staat hier dubbel met BOETE in sim.js (T2 bouwt parallel); de test bewaakt de gelijkheid.
+const BOETE = 5;
+const MAX_FLITSEN = 20;
 // shortcut: auto-id's en prijzen staan hier dubbel met AUTOS in sim.js; de test in opslag.test.js bewaakt de gelijkheid.
 export const AUTO_PRIJS = { bolletje: 0, flits: 150, zwever: 300, beer: 450, tijger: 900 };
 const nulAuto = () => ({ C: 0, L: 0, R: 0 });
+const nulPimp = () => ({ bezit: [], keuze: { ...STANDAARD_KEUZE } });
 
 export const STANDAARD_INSTELLINGEN = { geluid: true, master: 0.8, effecten: 1, mindereBeweging: false };
 
@@ -39,7 +44,9 @@ export function nieuweSnapshot() {
     credits: START_SALDO,
     autos: { [START_AUTO]: nulAuto() },
     gekozenAuto: START_AUTO,
+    pimp: { [START_AUTO]: nulPimp() },
     uitleg13: false,
+    uitleg14: false,
     open: Object.fromEntries(WERELDEN.map((w, i) => [w, i === 0 ? 1 : 0])),
     records: {},
     sterren: {},
@@ -63,13 +70,14 @@ function sluit(snap) {
 }
 
 // Vult defaults aan en valideert; ongeldige waarden worden vervangen door de standaardwaarde.
-// Schema 1/2/3 (oude baan-id's, unlockedTrack) wordt omgezet naar schema 4: munten, auto's en upgrades worden
-// teruggezet (reset), sterren, open levels en records blijven. Een schema-4-snapshot wordt nooit opnieuw gereset.
+// Schema 1/2/3 (oude baan-id's, unlockedTrack): munten, auto's en upgrades worden teruggezet (reset), sterren, open
+// levels en records blijven. Schema 4 en 5 worden nooit gereset; schema 4 krijgt er alleen pimp en uitleg14 bij.
 export function migreer(raw) {
   const snap = nieuweSnapshot();
   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const v4 = r.schemaVersion === SCHEMA_VERSIE;
-  if (v4) {
+  const v5 = r.schemaVersion === SCHEMA_VERSIE;
+  const behoud = v5 || r.schemaVersion === 4;
+  if (behoud) {
     if (heelGetal(r.credits, 0, 1e9)) snap.credits = r.credits;
     if (r.autos && typeof r.autos === 'object' && !Array.isArray(r.autos)) {
       for (const id of Object.keys(AUTO_PRIJS)) {
@@ -81,6 +89,14 @@ export function migreer(raw) {
     }
     if (typeof r.gekozenAuto === 'string' && eigen(snap.autos, r.gekozenAuto)) snap.gekozenAuto = r.gekozenAuto;
     snap.uitleg13 = r.uitleg13 === true;
+    snap.uitleg14 = v5 && r.uitleg14 === true;
+  }
+  snap.pimp = {};
+  for (const id of Object.keys(snap.autos)) {
+    const p = v5 ? r.pimp?.[id] : null;
+    const bezit = CATALOGUS.filter(x => x.prijs > 0 && Array.isArray(p?.bezit) && p.bezit.includes(x.id)).map(x => x.id);
+    snap.pimp[id] = { bezit, keuze: p?.keuze };
+    snap.pimp[id].keuze = pimpVan(snap, id);
   }
   if (r.sterren && typeof r.sterren === 'object' && !Array.isArray(r.sterren)) {
     for (const [k, n] of Object.entries(r.sterren)) {
@@ -106,7 +122,9 @@ export function migreer(raw) {
     WERELDEN.forEach((w, i) => { if (i <= WERELDEN.indexOf(r.unlockedTrack)) snap.open[w] = Math.max(snap.open[w], 1); });
   }
   sluit(snap);
-  if (!v4) snap.uitleg13 = Object.keys(snap.records).length > 0 || Object.keys(snap.sterren).length > 0 || (typeof r.credits === 'number' && r.credits > 10);
+  const gespeeld = Object.keys(snap.records).length > 0 || Object.keys(snap.sterren).length > 0 || (typeof r.credits === 'number' && r.credits > START_SALDO);
+  if (!behoud) snap.uitleg13 = gespeeld;
+  if (!v5) snap.uitleg14 = gespeeld;
   const laatste = naarId(r.laatsteLevel) ?? (eigen(OUDE_IDS, r.unlockedTrack) ? OUDE_IDS[r.unlockedTrack] : null);
   snap.laatsteLevel = laatste && isOpen(snap, laatste) ? laatste : START_LEVEL;
   if (heelGetal(r.lastSettledRunId, 0, Number.MAX_SAFE_INTEGER)) snap.lastSettledRunId = r.lastSettledRunId;
@@ -177,9 +195,9 @@ export function bewaarSnapshot(snap) {
 }
 
 // Beloont één rit, één keer: ritId moet groter zijn dan lastSettledRunId.
-// → {ok:true, snap, toegekend, dubbel, record, eersteFinish, nieuweBaanOpen, geopend}
+// → {ok:true, snap, toegekend, boete, dubbel, record, eersteFinish, nieuweBaanOpen, geopend}
 export function betaal(snap, res) {
-  const geen = (extra = {}) => ({ ok: true, snap, toegekend: 0, dubbel: false, record: false, eersteFinish: false, nieuweBaanOpen: false, geopend: [], ...extra });
+  const geen = (extra = {}) => ({ ok: true, snap, toegekend: 0, boete: 0, dubbel: false, record: false, eersteFinish: false, nieuweBaanOpen: false, geopend: [], ...extra });
   const id = res && naarId(res.baanId);
   if (!id || !heelGetal(res.ritId, 1, Number.MAX_SAFE_INTEGER) || !(res.meters >= 0)) {
     return { ok: false, fout: 'ongeldig resultaat', snap };
@@ -190,7 +208,10 @@ export function betaal(snap, res) {
   const finish = res.finish === true;
   const eersteFinish = finish && !rec.finish;
   const munten = typeof res.munten === 'number' && Number.isFinite(res.munten) ? Math.min(50, Math.max(0, Math.floor(res.munten))) : 0;
-  const toegekend = beloning(meters, finish, eersteFinish, munten); // zelf herberekend: niet vertrouwen op res.credits
+  const flitsen = Number.isFinite(res.flitsen) ? Math.min(MAX_FLITSEN, Math.max(0, Math.floor(res.flitsen))) : 0;
+  const boete = BOETE * flitsen;
+  // zelf herberekend (niet vertrouwen op res.credits); de boete raakt alleen de opbrengst van deze rit, nooit het saldo
+  const toegekend = Math.max(0, beloning(meters, finish, eersteFinish, munten) - boete);
   const record = meters > rec.meters;
   snap.credits += toegekend;
   if (record) rec.meters = meters;
@@ -200,7 +221,7 @@ export function betaal(snap, res) {
   const geopend = WERELDEN.flatMap(w => Array.from({ length: snap.open[w] - voor[w] }, (_, k) => `${w}:${voor[w] + k + 1}`));
   snap.lastSettledRunId = res.ritId;
   snap.nextRunId = Math.max(snap.nextRunId, res.ritId + 1);
-  return { ok: true, snap, toegekend, dubbel: false, record, eersteFinish, nieuweBaanOpen: geopend.length > 0, geopend };
+  return { ok: true, snap, toegekend, boete, dubbel: false, record, eersteFinish, nieuweBaanOpen: geopend.length > 0, geopend };
 }
 
 // Koopt het volgende niveau van C, L of R voor een auto (standaard de gekozen): credits en niveau veranderen samen of helemaal niet.
@@ -226,6 +247,7 @@ export function koopAuto(snap, autoId) {
   if (snap.credits < prijs) return { ok: false, fout: 'te weinig credits', snap };
   snap.credits -= prijs;
   snap.autos[autoId] = nulAuto();
+  snap.pimp[autoId] = nulPimp();
   snap.gekozenAuto = autoId;
   return { ok: true, snap, kost: prijs };
 }
@@ -240,5 +262,10 @@ export const upgradesVan = (snap, autoId = snap.gekozenAuto) => ({ ...(snap.auto
 
 export function uitlegGezien(snap) {
   snap.uitleg13 = false;
+  return snap;
+}
+
+export function uitleg14Gezien(snap) {
+  snap.uitleg14 = false;
   return snap;
 }

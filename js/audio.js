@@ -12,7 +12,7 @@ const MAX_CONTACTEN = 2;
 const CONTACT_MIN_MS = 90;
 const LUS_FADE = 0.12;
 
-export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster', 'zweef', 'munt', 'modder', 'boost'];
+export const NAMEN = ['spannen', 'lanceer', 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'record', 'upgrade', 'ster', 'zweef', 'munt', 'modder', 'boost', 'flits', 'klap', 'pion', 'kuil', 'olie', 'gat', 'rots_val', 'kassa'];
 
 let ctx = null, master = null, galm = null, aan = true, ruisBuf = null;
 let lus = null;
@@ -163,6 +163,41 @@ export function speel(naam, opties) {
     case 'boost': // vrolijke opwaartse zwiep
       ruis(0.38, CONTACT_NIVEAU * 0.4, 500, 3000, t, { type: 'bandpass', aanzet: 0.05 });
       toon(260, 620, 0.3, CONTACT_NIVEAU * 0.35, t, { aanzet: 0.04, metGalm: true });
+      break;
+    case 'flits': // camera-klik en een korte zoem
+      ruis(0.05, CONTACT_NIVEAU * 0.7, 3500, 3500, t, { type: 'bandpass', aanzet: 0.003 });
+      toon(1400, 2400, 0.28, CONTACT_NIVEAU * 0.25, t + 0.05, { aanzet: 0.03, metGalm: true });
+      break;
+    case 'klap': // blikken klap: doffe bons met twee korte metaaltonen (eigen stem naast schamp/harde_impact)
+      ruis(0.18, CONTACT_NIVEAU * 0.7, 2200, 300, t, { aanzet: 0.005 });
+      toon(110, 50, 0.26, CONTACT_NIVEAU * 0.8, t, { aanzet: 0.006 });
+      toon(523, 500, 0.22, CONTACT_NIVEAU * 0.25, t, { type: 'triangle', aanzet: 0.004 });
+      toon(788, 760, 0.16, CONTACT_NIVEAU * 0.18, t + 0.03, { type: 'triangle', aanzet: 0.004 });
+      break;
+    case 'pion': // hol 'plok'
+      toon(420, 190, 0.12, CONTACT_NIVEAU * 0.7, t, { type: 'triangle', aanzet: 0.004 });
+      break;
+    case 'kuil': // hobbel: twee doffe bonkjes
+      if (!contactToegestaan(0.26, t)) return;
+      toon(95, 45, 0.14, CONTACT_NIVEAU, t, { aanzet: 0.006 });
+      toon(80, 40, 0.14, CONTACT_NIVEAU * 0.7, t + 0.11, { aanzet: 0.006 });
+      ruis(0.2, CONTACT_NIVEAU * 0.3, 600, 200, t);
+      break;
+    case 'olie': // slippen: zacht piepen dat heen en weer gaat
+      for (let i = 0; i < 3; i++) toon(i % 2 ? 900 : 720, i % 2 ? 720 : 900, 0.2, CONTACT_NIVEAU * 0.22, t + i * 0.18, { aanzet: 0.04 });
+      ruis(0.55, CONTACT_NIVEAU * 0.2, 1600, 1100, t, { type: 'bandpass', aanzet: 0.08 });
+      break;
+    case 'gat': // fluitje omlaag
+      toon(880, 140, 0.9, FINISH_NIVEAU * 0.35, t, { aanzet: 0.05, metGalm: true });
+      break;
+    case 'rots_val': // gerommel
+      ruis(0.9, CONTACT_NIVEAU * 0.6, 240, 110, t, { aanzet: 0.18 });
+      toon(70, 45, 0.7, CONTACT_NIVEAU * 0.4, t, { aanzet: 0.12 });
+      break;
+    case 'kassa': // 'ka-tsjing' bij kopen
+      ruis(0.06, CONTACT_NIVEAU * 0.4, 2500, 2500, t, { type: 'bandpass', aanzet: 0.004 });
+      bel(1046.5, 0.18, CONTACT_NIVEAU * 0.55, t + 0.07);
+      bel(1567.98, 0.45, CONTACT_NIVEAU * 0.6, t + 0.15);
       break;
     case 'ster': // klein belletje
       bel(1318.5, 0.3, CONTACT_NIVEAU * 0.5, t);

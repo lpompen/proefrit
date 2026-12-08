@@ -4,4 +4,4 @@ Een 3D-spel voor in de browser: lanceer je auto over vier proefbanen, verdien cr
 
 **Spelen:** https://lpompen.github.io/proefrit/
 
-Deze repository bevat alleen de gepubliceerde spelbestanden (v1.3.0).
+Deze repository bevat alleen de gepubliceerde spelbestanden (v1.4.0).

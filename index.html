@@ -16,11 +16,14 @@
     <canvas id="wereld" aria-label="Driedimensionale proefbaan"></canvas>
     <div id="geen-webgl" hidden>3D lukt hier niet. Spelen kan wel.</div>
     <header class="top"><div id="merk" class="merk">PROEFRIT<small id="versie"></small></div><button id="pauze" hidden aria-label="Pauze"></button></header>
-    <section id="hud" hidden aria-label="Rit"><div class="afstand"><b id="afstand">0</b><span>m</span></div><div id="muntteller-hud" class="muntteller" aria-hidden="true"><span id="muntpic"></span><b id="muntaantal">0</b></div><div class="baanbalk" aria-hidden="true"><div class="spoor"><i></i></div><span id="autootje" class="autootje"></span><span id="vlag" class="vlag"></span></div></section>
+    <section id="hud" hidden aria-label="Rit"><div class="afstand"><b id="afstand">0</b><span>m</span></div><div class="muntrij" aria-hidden="true"><div id="muntteller-hud" class="muntteller"><span id="muntpic"></span><b id="muntaantal">0</b></div><span id="boetepaal" hidden></span><span id="boete" hidden></span></div><div class="baanbalk" aria-hidden="true"><div class="spoor"><i></i></div><span id="autootje" class="autootje"></span><span id="vlag" class="vlag"></span></div></section>
     <div id="panelen"></div>
     <div id="melding" role="status" aria-live="polite" hidden></div>
     <div id="rijhint" hidden aria-hidden="true"></div>
     <div id="tip" role="img" hidden></div>
+    <div id="nieuwhint" role="img" hidden></div>
+    <div id="flits" aria-hidden="true" hidden></div>
+    <div id="flitstekst" class="alleen-lezer" aria-live="polite"></div>
     <button id="startzone" hidden aria-label="Sleep omlaag en laat los om te starten. Of houd de spatiebalk ingedrukt."><span class="sleep" aria-hidden="true"><span class="sleepspoor"></span><span id="sleephand" class="hand"></span></span><span id="spanmeter" class="spanmeter" aria-hidden="true"><i></i></span></button>
   </main>
   <noscript>Schakel JavaScript in om Proefrit te spelen.</noscript>

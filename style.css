@@ -205,3 +205,54 @@ p{margin:0}
 .gepakt svg{width:26px;height:26px}
 .gepakt .mis{opacity:.25;filter:grayscale(1)}
 @media(prefers-reduced-motion:reduce){.autotegel.wiebel,.muntteller.hup{animation:none}}
+
+/* 1.4: mooi maken, flitsboete en hint voor een nieuwe hindernis */
+.autovak{position:relative;flex:none;display:flex;scroll-snap-align:start}
+.autotegel.eigen{min-height:244px;padding-bottom:72px}
+.autotegel.eigen .vinkje{position:absolute;left:12px;bottom:22px}
+.mooi{position:absolute;right:6px;bottom:8px;width:64px;height:64px;padding:0;border-radius:50%;background:var(--kleur);color:#fff}
+.mooi svg{width:36px;height:36px}
+.paneel.mooimaken{display:flex;flex-direction:column;gap:12px;height:100%}
+.mooimaken>*{flex:none}
+.mooimaken .kop{margin:0}
+.mooimaken .kop h2{font-size:26px}
+.voorbeeld{position:relative;height:40dvh;max-height:440px;border-radius:24px;background:linear-gradient(#cfe6f5,#eef6fb)}
+.voorbeeld canvas{display:block;width:100%;height:100%}
+.passlot{position:absolute;right:12px;top:12px;display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#fff;box-shadow:var(--schaduw)}
+.passlot svg{width:46px;height:46px}
+.soorten{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.soort{width:68px;height:68px;padding:0}
+.soort svg{width:38px;height:38px}
+.soort[aria-pressed=true]{width:80px;height:80px;box-shadow:inset 0 0 0 5px var(--inkt)}
+.mooimaken>.stalen{flex:1;min-height:120px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));align-content:start;gap:12px;padding:6px 6px 10px}
+.stuk{flex-direction:column;gap:4px;min-height:132px;padding:8px 4px;box-shadow:0 6px 0 #0000002e,inset 0 0 0 3px #1d2b3a14}
+.stuk.kan{background:#eaffea;box-shadow:0 6px 0 var(--groen-donker),inset 0 0 0 4px var(--groen)}
+.stuk.gekozen{box-shadow:0 6px 0 #0000002e,inset 0 0 0 6px var(--inkt)}
+.stuk.dicht{background:#d5dbe1}
+.stuk.dicht .staal{filter:grayscale(.8)}
+.staal{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;box-shadow:inset 0 0 0 3px #1d2b3a40}
+.staal.vormpje{background:#e8eef3;box-shadow:0 0 0 4px var(--ring)}
+.staal svg{width:40px;height:40px;filter:drop-shadow(0 0 1px #1d2b3a) drop-shadow(0 0 1px #1d2b3a)}
+.staal.dik svg{width:52px;height:52px}
+.stuknaam{font-size:22px;line-height:1.05;text-align:center}
+.vliegmunt{position:fixed;z-index:10;pointer-events:none}
+.vliegmunt svg{width:36px;height:36px}
+.uitleg-beeld{display:flex;gap:24px}
+.uitleg-beeld svg{width:96px;height:96px}
+.muntrij{display:flex;align-items:center;gap:10px}
+#boetepaal{color:var(--rood);filter:drop-shadow(0 0 3px #fff)}
+#boetepaal svg{width:52px;height:52px}
+#boete{display:inline-flex;align-items:center;gap:4px;padding:2px 12px;border-radius:999px;background:var(--rood);color:#fff;font-size:32px;font-weight:900;animation:zweefweg 1s ease-out forwards}
+#boete svg{width:32px;height:32px}
+@keyframes zweefweg{60%{opacity:1}to{transform:translateY(-36px);opacity:0}}
+#flits{position:absolute;inset:0;z-index:5;background:#fff;pointer-events:none}
+#flits.rand{background:none;box-shadow:inset 0 0 0 12px #fff}
+#nieuwhint{position:absolute;left:50%;top:calc(230px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:min(92%,420px);min-height:160px;padding:16px;border-radius:28px;background:var(--papier);box-shadow:0 8px 0 #0003;text-align:center;font-size:26px;font-weight:800;pointer-events:none}
+#nieuwhint svg{width:80px;height:80px;color:var(--rood)}
+.alleen-lezer{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.flitsregel{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px;font-size:30px;font-weight:900}
+.flitsregel svg{width:40px;height:40px}
+.flitsregel b{color:var(--rood)}
+.sterflits{align-self:flex-end;margin-left:-40px;color:var(--rood);z-index:1}
+.sterren .sterflits svg{width:40px;height:40px;margin:0}
+@media(prefers-reduced-motion:reduce){#boete{animation:none}}

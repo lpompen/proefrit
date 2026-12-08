@@ -1,9 +1,10 @@
 // Proefrit: pure simulatie (vaste stap, geen DOM, geen Date.now, geen Math.random).
 // Assen: s = langs de baan, x = dwars, y = hoogte. Eenheden: m, s, m/s.
 // Gebruik: nieuweRit → lanceer(rit, p) → herhaald stuur(rit, doelX) en stap(rit) tot rit.fase === 'klaar' → resultaat(rit).
-// stap() geeft strings: 'lanceer' (eerste stap), 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'munt', 'modder', 'boost'.
+// stap() geeft strings: 'lanceer' (eerste stap), 'schamp', 'landing', 'harde_impact', 'verlies', 'finish', 'munt', 'modder', 'boost',
+// 'gat', 'klap', 'pion', 'kuil', 'olie', 'flits', 'rots_val'.
 // Extra uitlezing voor geluid en beeld: rit.impact = laatste landings- of botssnelheid (m/s).
-import { segmentBij, wegHoogte, sinHelling, verschuiving, zoneBij } from './banen.js';
+import { segmentBij, wegHoogte, sinHelling, zoneBij, positie, actief, gatBij, vlekBij, straalBij } from './banen.js';
 import { baan as zoekBaan } from './levels.js';
 
 export const DT = 1 / 120;
@@ -22,7 +23,12 @@ const HARD_V = 12; // botssnelheid voor het harde_impact-event
 const VAL_Y = -8;
 // Constanten die levels.js dubbel heeft voor zijn snelheidsschatting; tests/levels.test.js vergelijkt ze.
 // Per auto kunnen `mod`-waarden ze overschrijven (rit.c). Startsnelheid, wrijving en landingsgrens blijven bewust gelijk: daarop zijn de tuning-levels geijkt.
-export const SIM_CONSTANTEN = { k: K_LUCHT, wrijvingBasis: 0.45, wrijvingGrip: 0.6, remPerR: 0.15, maxV: MAX_V, startBasis: 8, startKracht: 14, startPerL: 0.07, landingVerlies: 0.15, hardBasis: 7, hardPerC: 0.8, hardFactor: 0.5, botsFactor: 0.35, maxLat: 4, modder: 3.0, boost: 8.0 };
+export const SIM_CONSTANTEN = { k: K_LUCHT, wrijvingBasis: 0.45, wrijvingGrip: 0.6, remPerR: 0.15, maxV: MAX_V, startBasis: 8, startKracht: 14, startPerL: 0.07, landingVerlies: 0.15, hardBasis: 7, hardPerC: 0.8, hardFactor: 0.5, botsFactor: 0.35, maxLat: 4, modder: 3.0, boost: 8.0,
+  voertuigKlap: 0.6, pionKlap: 0.85, kuilBasis: 0.80, kuilPerR: 0.02, kuilMax: 0.95, olieRem: 0.95, slipDuur: 0.8, slipPerR: 0.1, slipV: 2.2 };
+export const BOETE = 5; // munten per flits, van de opbrengst van die rit
+const FLITS_HOOGTE = 2.5;
+const VOERTUIG = ['kapot', 'langzaam', 'tegen'];
+const VALLEND = ['rots', 'krat', 'meteoor'];
 
 // Vijf auto's: basis = bonus op de gekochte niveaus (eff = gekocht + basis), mod = overschrijving van SIM_CONSTANTEN.
 export const AUTOS = [
@@ -50,8 +56,9 @@ const EPS = 1e-9;
 const klem = (w, lo, hi) => (w < lo ? lo : w > hi ? hi : w);
 
 export function beloning(meters, finish, eersteFinish, munten = 0) {
-  return Math.floor(meters / 25) + munten + (finish ? 2 + (eersteFinish ? 10 : 0) : 0);
+  return Math.floor(meters / 20) + munten + (finish ? 2 + (eersteFinish ? 10 : 0) : 0);
 }
+export const opbrengst = (meters, finish, eersteFinish, munten = 0, flitsen = 0) => Math.max(0, beloning(meters, finish, eersteFinish, munten) - BOETE * flitsen);
 
 export function nieuweRit({ baanId, autoId = START_AUTO, niveaus = {}, ritId = 1, eersteFinish = false } = {}) {
   const b = zoekBaan(baanId);
@@ -68,6 +75,7 @@ export function nieuweRit({ baanId, autoId = START_AUTO, niveaus = {}, ritId = 1
     s: 0, x: b.spawnX, y: wegHoogte(b, 0), v: 0, vy: 0, lucht: false,
     doelX: b.spawnX, maxS: 0, impact: 0, botsingen: 0,
     contacten: [], wachtrij: [],
+    flitsen: 0, geflitst: [], geraakt: [], valStart: {}, slip: null, vlekkenGehad: [],
   };
 }
 
@@ -97,20 +105,26 @@ export function startOp(rit, { s = 0, x = rit.x, v = 0, y, vy = 0, lucht = false
 
 function steunHoogte(b, s, x) {
   const g = segmentBij(b, s);
-  if (!g || !g.steun || Math.abs(x) > g.halveBreedte) return null;
+  if (!g || !g.steun || Math.abs(x) > g.halveBreedte || gatBij(b, s, x)) return null;
   return wegHoogte(b, s);
 }
 
-// Bewegende obstakels staan op rit-tijd tick × DT (vast binnen één stap).
+// Bewegende, rijdende en vallende obstakels staan op rit-tijd tick × DT (vast binnen één stap).
 function obstakelAssen(rit, o) {
-  const yBasis = wegHoogte(rit.baan, (o.sStart + o.sEind) / 2) ?? 0;
-  const d = verschuiving(o, rit.tick * DT);
+  const start = rit.valStart[o.id];
+  const { ds, dx, dy } = positie(o, rit.tick * DT, start === undefined ? null : start * DT, rit.g);
+  const midden = (o.sStart + o.sEind) / 2 + ds;
+  const yBasis = wegHoogte(rit.baan, midden) ?? 0;
   return [
-    [(o.sStart + o.sEind) / 2, (o.sEind - o.sStart) / 2 + HALF_L],
-    [(o.xMin + o.xMax) / 2 + d, (o.xMax - o.xMin) / 2 + HALF_B],
-    [yBasis + o.hoogte / 2, o.hoogte / 2 + HOOGTE / 2],
+    [midden, (o.sEind - o.sStart) / 2 + HALF_L],
+    [(o.xMin + o.xMax) / 2 + dx, (o.xMax - o.xMin) / 2 + HALF_B],
+    [yBasis + dy + o.hoogte / 2, o.hoogte / 2 + HOOGTE / 2],
   ];
 }
+
+const slipt = rit => rit.slip !== null && rit.tick * DT < rit.slip.tot - EPS;
+// Dwarsverplaatsing in deze stap: naar het stuurdoel, of bij slippen met vaste snelheid de duwrichting op.
+const dwars = (rit, stap, dt) => (slipt(rit) ? rit.slip.richting * rit.c.slipV * dt : klem(rit.doelX - rit.x, -stap, stap));
 
 // Swept box: eerste fractie f (0..1) van het traject waarop de wagenbox de obstakelbox raakt, of null.
 function kruising(rit, o, p) {
@@ -143,7 +157,7 @@ function voorstel(rit, dt) {
     p.v1 = rit.v;
     p.vy1 = rit.vy - rit.g * dt;
     p.s1 = rit.s + rit.v * dt;
-    p.x1 = rit.x + klem(rit.doelX - rit.x, -stap, stap);
+    p.x1 = rit.x + dwars(rit, stap, dt);
     p.y1 = rit.y + rit.vy * dt - 0.5 * rit.g * dt * dt;
     return p;
   }
@@ -157,7 +171,7 @@ function voorstel(rit, dt) {
   p.s1 = rit.s + p.v1 * dt;
   const stap = c.maxLat * g.grip * dt; // op de grond maal grip
   const grens = Math.max(0, g.halveBreedte - HALF_B);
-  p.x1 = klem(rit.x + klem(rit.doelX - rit.x, -stap, stap), -grens, grens);
+  p.x1 = klem(rit.x + dwars(rit, stap, dt), -grens, grens);
   p.y1 = wegHoogte(b, Math.min(p.s1, b.lengteM)) ?? rit.y;
   return p;
 }
@@ -185,18 +199,22 @@ function kandidaten(rit, p) {
   const lijst = [];
 
   for (const o of b.obstakels) {
-    if (rit.contacten.includes(o.id)) continue;
+    if (rit.contacten.includes(o.id) || rit.geraakt.includes(o.id) || !actief(o, rit.tick * DT)) continue;
     const f = kruising(rit, o, p);
     if (f === null) continue;
     const vOpMoment = p.v0 + f * (p.v1 - p.v0);
     lijst.push({
       f, klasse: vOpMoment >= HARD_V ? 0 : 2,
       toepassen: ev => {
+        const soort = o.soort ?? 'blok', c = rit.c;
         rit.impact = rit.v;
         const hard = rit.v >= HARD_V;
-        rit.v *= rit.c.botsFactor; // één keer per contactpaar, ongeacht de botssnelheid
+        // één keer per contactpaar (blok) of per rit (al het andere), ongeacht de botssnelheid
+        rit.v *= soort === 'pion' ? c.pionKlap : c.botsFactor * (VOERTUIG.includes(soort) ? c.voertuigKlap : 1);
         rit.botsingen++;
-        rit.contacten.push(o.id);
+        (soort === 'blok' ? rit.contacten : rit.geraakt).push(o.id);
+        if (soort === 'pion') { ev.push('pion'); return; }
+        if (VOERTUIG.includes(soort) || VALLEND.includes(soort)) ev.push('klap');
         ev.push(hard ? 'harde_impact' : 'schamp');
       },
     });
@@ -265,12 +283,33 @@ function pakMunten(rit, ev) {
   }
 }
 
+// Olie, kuil en flitsstraal onder het midden van de wagen; elk telt één keer per rit.
+function oppervlak(rit, ev) {
+  const b = rit.baan, c = rit.c;
+  if (!rit.lucht) {
+    const v = vlekBij(b, rit.s, rit.x);
+    if (v && !rit.vlekkenGehad.includes(v.id)) {
+      rit.vlekkenGehad.push(v.id);
+      if (v.soort === 'olie') {
+        rit.v *= c.olieRem;
+        rit.slip = { tot: (rit.tick + 1) * DT + c.slipDuur / (1 + c.slipPerR * rit.eff.R), richting: v.duw };
+      } else rit.v *= Math.min(c.kuilMax, c.kuilBasis + c.kuilPerR * rit.eff.R);
+      ev.push(v.soort);
+    }
+  }
+  const f = straalBij(b, rit.s, rit.x, rit.tick * DT);
+  if (!f || rit.geflitst.includes(f.id)) return;
+  const h = wegHoogte(b, rit.s);
+  if (h === null || rit.y - h > FLITS_HOOGTE) return;
+  rit.geflitst.push(f.id); rit.flitsen++; ev.push('flits');
+}
+
 function beweeg(rit, dt, ev) {
   let rest = dt;
   for (let ronde = 0; ronde < 8 && rest > 1e-12 && rit.fase === 'rijden'; ronde++) {
     if (!rit.lucht) {
       const g = segmentBij(rit.baan, rit.s);
-      if (!g || !g.steun) { rit.lucht = true; rit.vy = 0; }
+      if (!g || !g.steun) { rit.lucht = true; rit.vy = 0; } else if (gatBij(rit.baan, rit.s, rit.x)) { rit.lucht = true; rit.vy = 0; ev.push('gat'); }
     }
     if (!rit.lucht) { // een zone meldt zich één keer bij het binnenrijden
       const z = zoneBij(rit.baan, rit.s);
@@ -284,6 +323,7 @@ function beweeg(rit, dt, ev) {
     if (!beste) { naarF(rit, p, 1); rest = 0; } else { naarF(rit, p, beste.f); rest *= 1 - beste.f; beste.toepassen(ev); }
     rit.maxS = Math.max(rit.maxS, rit.s);
     pakMunten(rit, ev);
+    if (rit.fase === 'rijden') oppervlak(rit, ev);
     rit.contacten = rit.contacten.filter(id => ruimte(rit, rit.baan.obstakels.find(o => o.id === id)) < SCHEIDING);
     if (rit.fase === 'rijden' && rit.y < VAL_Y) eindig(rit, 'val', ev);
   }
@@ -292,8 +332,12 @@ function beweeg(rit, dt, ev) {
 export function stap(rit) {
   if (rit.fase !== 'rijden') return [];
   const ev = rit.wachtrij.splice(0);
+  for (const o of rit.baan.obstakels) { // een rots begint te vallen als de wagen er bijna is
+    if (o.val && rit.valStart[o.id] === undefined && o.sStart - rit.s <= o.val.vooruit * Math.max(rit.v, 8)) { rit.valStart[o.id] = rit.tick; ev.push('rots_val'); }
+  }
   beweeg(rit, DT, ev);
   rit.tick++;
+  if (rit.slip && !slipt(rit)) rit.slip = null;
   if (rit.fase !== 'rijden') return ev;
   rit.tijd += DT;
   rit.stilTijd = !rit.lucht && rit.v < STIL_V ? rit.stilTijd + DT : 0;
@@ -304,10 +348,10 @@ export function stap(rit) {
 export function resultaat(rit) {
   const meters = Math.floor(rit.maxS);
   const eerste = rit.finish && rit.eersteFinish;
-  const sterren = rit.finish ? (rit.botsingen === 0 ? 3 : 2) : (rit.maxS >= rit.baan.lengteM / 2 ? 1 : 0);
+  const sterren = rit.finish ? (rit.botsingen === 0 && rit.flitsen === 0 ? 3 : 2) : (rit.maxS >= rit.baan.lengteM / 2 ? 1 : 0);
   return {
     baanId: rit.baanId, ritId: rit.ritId, autoId: rit.autoId, meters, munten: rit.munten, finish: rit.finish, oorzaak: rit.oorzaak,
-    credits: beloning(meters, rit.finish, eerste, rit.munten), eersteFinish: eerste,
-    botsingen: rit.botsingen, sterren,
+    credits: opbrengst(meters, rit.finish, eerste, rit.munten, rit.flitsen), eersteFinish: eerste,
+    botsingen: rit.botsingen, flitsen: rit.flitsen, boete: BOETE * rit.flitsen, sterren,
   };
 }

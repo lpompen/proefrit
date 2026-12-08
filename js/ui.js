@@ -1,7 +1,8 @@
 // Proefrit — uitsluitend presentatie; de hoofdlus beheert alle toestand.
 // Kind-UI (5–7 jaar): pictogrammen i.p.v. tekst, knoppen ≥ 64 px, tekst ≥ 22 px, geen emoji.
 import { WERELDEN, LEVELS_PER_WERELD, levelLijst } from './levels.js';
-import { AUTOS } from './sim.js';
+import { AUTOS, BOETE, autoVan } from './sim.js';
+import { CATALOGUS, CATEGORIEEN, onderdeel, pimpVan, heeftPimp } from './pimp.js';
 const wereldNaam = id => WERELDEN.find(w => w.id === id)?.naam || id;
 // 'stuwdam' -> 'Stuwdam'; 'stuwdam:7' -> 'Stuwdam 7'
 export const baannaam = id => { const [w, n] = String(id).split(':'); return n ? `${wereldNaam(w)} ${n}` : wereldNaam(w); };
@@ -41,7 +42,46 @@ const icoon = {
   zon: svg(`<circle ${lijn} cx="24" cy="24" r="9"/><path ${lijn} d="M24 4v5M24 39v5M4 24h5M39 24h5M10 10l3.5 3.5M34.5 34.5L38 38M10 38l3.5-3.5M34.5 13.5L38 10"/>`),
   brug: svg(`<path ${lijn} d="M4 18h40M10 42c0-15 28-15 28 0M17 18v11M24 18v9M31 18v11"/>`),
   planeet: svg(`<circle ${lijn} cx="24" cy="24" r="10"/><path ${lijn} d="M6 31C2 24 12 15 26 11M42 17c4 7-6 16-20 20"/>`),
-  kaart: svg(`<path ${lijn} d="M6 12l12-5 12 5 12-5v29l-12 5-12-5-12 5zM18 7v29M30 12v29"/>`)
+  kaart: svg(`<path ${lijn} d="M6 12l12-5 12 5 12-5v29l-12 5-12-5-12 5zM18 7v29M30 12v29"/>`),
+  kwast: svg(`<path ${lijn} d="M40 6L22 24"/><path d="M19 23l7 7c-2 10-10 13-20 11 5-3 3-7 5-12 2-4 5-6 8-6z" fill="currentColor"/>`),
+  flitspaal: svg(`<path ${lijn} d="M17 44V22M9 44h16"/><rect x="8" y="6" width="19" height="17" rx="4" fill="currentColor"/><circle cx="17" cy="14" r="4" fill="#fff"/><path ${lijn} d="M33 9l9-4M34 15h10M33 21l9 4"/>`),
+  // pictogrammen van de zeven soorten bij "Mooi maken"
+  lak: svg(`<path ${lijn} d="M10 18h28l-3 24H13zM10 18c0-14 28-14 28 0"/><path d="M13 20h22v8c-3 6-6-3-9 2s-7 1-13-1z" fill="currentColor"/>`),
+  sticker: svg(`<path ${lijn} d="M8 8h32v20L28 40H8z"/><path ${lijn} d="M28 40V28h12"/>`),
+  banden: svg('<circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="11"/>'),
+  stekels: svg(`<path d="M3 38l7-26 7 22 7-28 7 28 7-22 7 26z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`),
+  spoiler: svg(`<path d="M4 12h40v8H4z" fill="currentColor"/><path ${lijn} d="M14 20l-3 18M34 20l3 18M5 40h38"/>`),
+  lampen: svg(`<path ${lijn} d="M17 34c-12-9-8-28 7-28s19 19 7 28v4H17zM18 44h12"/>`)
+};
+const SOORT = {
+  lak: ['Lak', icoon.lak], sticker: ['Stickers', icoon.sticker], banden: ['Banden', icoon.banden], velgen: ['Velgen', icoon.wiel],
+  stekels: ['Stekels', icoon.stekels], spoiler: ['Vleugel', icoon.spoiler], lampen: ['Lampen', icoon.lampen]
+};
+const vorm = d => svg(`<path d="${d}" fill="currentColor"/>`);
+const STICKERS = {
+  'sticker-sterren': vorm(STER),
+  'sticker-stippen': svg('<g fill="currentColor"><circle cx="13" cy="14" r="8"/><circle cx="35" cy="20" r="8"/><circle cx="19" cy="36" r="8"/></g>'),
+  'sticker-hartjes': vorm('M24 42C-8 22 10-2 24 14 38-2 56 22 24 42z'),
+  'sticker-bliksem': vorm('M28 3L9 27h12l-3 18 21-26H26z'),
+  'sticker-nummer': svg('<circle cx="24" cy="24" r="20" fill="#fff" stroke="#111" stroke-width="3"/><path d="M19 17l7-5v25" fill="none" stroke="#111" stroke-width="6"/>'),
+  'sticker-vlammen': vorm('M25 3c2 12 15 15 13 28-2 18-28 18-29 0 0-7 4-11 7-14 0 5 2 7 5 8-2-8 0-16 4-22z'),
+  'sticker-tijger': vorm('M5 8l30 9L5 18zM43 18l-30 9 30 1zM5 30l30 9-30 1z')
+};
+// Introductie van een nieuwe hindernis (CURVE[n].nieuw14): pictogram en zin in kindertaal.
+const NIEUW = {
+  kuil: [icoon.golven, 'Pas op: kuilen! Rijd erlangs.'],
+  kapot: [icoon.auto, 'Er staat een kapotte auto. Stuur eromheen!'],
+  flitser: [icoon.flitspaal, `Flitspaal! Blijf uit het licht, anders ben je ${BOETE} munten kwijt.`],
+  gat: [svg('<ellipse cx="24" cy="28" rx="21" ry="12" fill="#1d2b3a"/>'), 'Gat in de weg! Daar val je in.'],
+  olie: [vorm('M24 4c8 12 14 19 14 27a14 14 0 0 1-28 0c0-8 6-15 14-27z'), 'Olie! Daar ga je van slingeren.'],
+  langzaam: [icoon.auto, 'Een langzame auto. Haal hem in!'],
+  werk: [vorm('M20 5h8l9 31h5v7H6v-7h5z'), 'Werk aan de weg. Rijd door de smalle doorgang.'],
+  tegen: [icoon.auto, 'Tegenliggers! Blijf rechts.'],
+  rots: [vorm('M14 14l16-6 12 12-3 18-20 6-13-14z'), 'Pas op: er valt iets op de weg!'],
+  zwaai: [icoon.flitspaal, 'Deze flitspaal draait!'],
+  inhalen: [icoon.auto, 'Haal in en ga snel terug naar rechts.'],
+  'werk>gat': [icoon.botsing, 'Er zit een gat achter het hek.'],
+  rolrots: [vorm('M14 14l16-6 12 12-3 18-20 6-13-14z'), 'Rotsen rollen!']
 };
 // Silhouet per auto-vorm in de autokleur (kijkt naar rechts).
 const AUTOVORM = {
@@ -51,9 +91,9 @@ const AUTOVORM = {
   breed: ['M2 34V20q0-6 8-6h4l4-6h24l4 6h4q8 0 8 6v14z', 'M20 9h10v6H17zM33 9h8l4 6H33z', '<path d="M0 30h64v6H0z" fill="#3a2a1d"/>'],
   sport: ['M3 32v-6l14-5 9-6h12l9 7 14 3v7z', 'M26 16h9v5H18zM38 16h2l6 5H38z', '<path d="M3 14h12v3H3zM6 17h3v8H6z" fill="#1d2b3a"/>']
 };
-const autoPlaatje = (vorm, kleur) => {
+const autoPlaatje = (vorm, kleur, stip = null) => {
   const [romp, raam, extra] = AUTOVORM[vorm] || AUTOVORM.rond, w = vorm === 'breed' ? 7.5 : 6;
-  return svg(`${extra && vorm !== 'breed' ? extra : ''}<path d="${romp}" fill="${kleur}" stroke="#1d2b3a" stroke-width="2.5" stroke-linejoin="round"/>${vorm === 'breed' ? extra : ''}<path d="${raam}" fill="#d6f3ff"/><circle cx="18" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="48" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="18" cy="33" r="2.5" fill="#cfd6dd"/><circle cx="48" cy="33" r="2.5" fill="#cfd6dd"/>`, '0 0 64 42');
+  return svg(`${extra && vorm !== 'breed' ? extra : ''}<path d="${romp}" fill="${kleur}" stroke="#1d2b3a" stroke-width="2.5" stroke-linejoin="round"/>${vorm === 'breed' ? extra : ''}<path d="${raam}" fill="#d6f3ff"/><circle cx="18" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="48" cy="33" r="${w}" fill="#1d2b3a"/><circle cx="18" cy="33" r="2.5" fill="#cfd6dd"/><circle cx="48" cy="33" r="2.5" fill="#cfd6dd"/>${stip ? `<circle cx="34" cy="26" r="4.5" fill="${stip}" stroke="#1d2b3a" stroke-width="1.5"/>` : ''}`, '0 0 64 42');
 };
 const ster = (aan, vertraging = 0) => `<svg class="ster" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="leeg" d="${STER}"/>${aan ? `<path class="vol" style="--d:${vertraging}ms" d="${STER}"/>` : ''}</svg>`;
 const sterrenRij = n => [0, 1, 2].map(i => ster(i < n)).join('');
@@ -71,7 +111,9 @@ const ONDERDELEN = [
 ];
 
 export function maakUI({ version, maxNiveau, kost, acties }) {
-  let laatsteMunten = 0;
+  let laatsteMunten = 0, hintTimer = 0, boeteTimer = 0, flitsTimer = 0;
+  const voorbeeldCanvas = document.createElement('canvas'); // steeds hetzelfde canvas: de iPad heeft weinig 3D-contexten
+  voorbeeldCanvas.setAttribute('aria-label', 'Zo ziet je auto eruit');
   const $ = id => document.getElementById(id);
   const rustig = matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('versie').textContent = `versie ${version}`;
@@ -80,6 +122,8 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
   $('muntpic').innerHTML = icoon.munt;
   $('vlag').innerHTML = icoon.vlag;
   $('sleephand').innerHTML = icoon.hand;
+  $('boete').innerHTML = `−${BOETE}${icoon.munt}`;
+  $('boetepaal').innerHTML = icoon.flitspaal;
   $('rijhint').innerHTML = icoon.pijlLinks + `<span class="rijhand">${icoon.hand}</span>` + icoon.pijlRechts;
   $('panelen').addEventListener('click', e => {
     const knop = e.target.closest('button[data-actie]');
@@ -108,6 +152,28 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
       $('startzone').hidden = !['Gereed','Spannen'].includes(fase);
       $('startzone').dataset.fase = fase;
       $('rijhint').hidden = fase !== 'Rijden';
+      if (fase !== 'Gereed') this.nieuwHint(null);
+      if (fase === 'Gereed') { laatsteMunten = 0; $('boete').hidden = $('boetepaal').hidden = $('flits').hidden = true; }
+    },
+    // Kaart met een nieuwe hindernis, vóór de start; weg na 4 s of bij het spannen van de katapult.
+    nieuwHint(soort) {
+      clearTimeout(hintTimer);
+      const [beeld, zin] = NIEUW[soort] || [], kaart = $('nieuwhint');
+      kaart.hidden = !zin;
+      if (!zin) return;
+      kaart.innerHTML = `${beeld}<p>${zin}</p>`; kaart.setAttribute('aria-label', zin);
+      hintTimer = setTimeout(() => { kaart.hidden = true; }, 4000);
+    },
+    flits(rustigBeeld) {
+      const scherm = $('flits');
+      scherm.classList.toggle('rand', rustig || rustigBeeld); scherm.hidden = false;
+      clearTimeout(flitsTimer); flitsTimer = setTimeout(() => { scherm.hidden = true; }, 120);
+      const ballon = $('boete'), paal = $('boetepaal');
+      ballon.hidden = true; void ballon.offsetWidth; ballon.hidden = paal.hidden = false; // animatie opnieuw
+      clearTimeout(boeteTimer);
+      boeteTimer = setTimeout(() => { ballon.hidden = true; boeteTimer = setTimeout(() => { paal.hidden = true; }, 500); }, 1000);
+      $('flitstekst').textContent = '';
+      setTimeout(() => { $('flitstekst').textContent = `Flits! ${BOETE} munten weg`; }, 50);
     },
     // level: het gekozen level-object; tekort: hint-onderdeel is voor de gekozen auto nog te zwak;
     // hint: onderdeel-tip voor dit level en deze auto (of null); neem: id van een andere eigen auto die het level al aankan.
@@ -122,7 +188,10 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
           : `<span class="autoprijs">${icoon.slot}${icoon.munt}<b>${a.prijs}</b></span>`;
         const label = bezit ? `${a.naam}, kies deze auto${gekozen ? ' (gekozen)' : ''}` : `${a.naam} kopen voor ${a.prijs} munten`;
         const actie = bezit ? 'kiesauto' : 'koopauto';
-        return `<button class="autotegel${gekozen ? ' gekozen' : ''}${bezit ? '' : ' dicht'}${!bezit && kan ? ' kan' : ''}${neem === a.id ? ' wiebel' : ''}" data-actie="${actie}" data-waarde="${a.id}" style="--kleur:${a.kleur}" ${kan ? '' : 'disabled'} aria-pressed="${gekozen}" aria-label="${veilig(label)}"><span class="autoplaatje">${autoPlaatje(a.vorm, a.kleur)}</span><span class="bonus">${bonus}</span><span class="autonaam">${a.naam}</span>${onder}</button>`;
+        const keuze = pimpVan(snap, a.id), lak = onderdeel(keuze.lak)?.kleur || a.kleur;
+        const stip = onderdeel(keuze.sticker)?.kleur || onderdeel(keuze.stekels)?.kleur;
+        const mooi = bezit ? knop('mooi', icoon.kwast, `${a.naam} mooi maken`, 'mooi', a.id) : '';
+        return `<span class="autovak" style="--kleur:${kleur}"><button class="autotegel${bezit ? ' eigen' : ''}${gekozen ? ' gekozen' : ''}${bezit ? '' : ' dicht'}${!bezit && kan ? ' kan' : ''}${neem === a.id ? ' wiebel' : ''}" data-actie="${actie}" data-waarde="${a.id}" style="--kleur:${a.kleur}" ${kan ? '' : 'disabled'} aria-pressed="${gekozen}" aria-label="${veilig(label)}"><span class="autoplaatje">${autoPlaatje(a.vorm, lak, stip)}</span><span class="bonus">${bonus}</span><span class="autonaam">${a.naam}</span>${onder}</button>${mooi}</span>`;
       }).join('');
       const kaarten = ONDERDELEN.map(([id, naam, doel, beeld, kleur]) => {
         const n = upg[id], vol = n >= maxNiveau, prijs = kost(n);
@@ -135,6 +204,41 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
         return `<div class="onderdeel${markeer ? ' hint' : ''}${puls ? ' puls' : ''}" style="--kleur:${kleur}"><span class="onderdeel-icoon" role="img" aria-label="${naam}${markeer ? ' (tip voor dit level)' : ''}">${beeld}</span><span class="niveau" role="img" aria-label="niveau ${n} van ${maxNiveau}">${bolletjes}</span>${actie}</div>`;
       }).join('');
       paneel(`<div class="kop"><h2>Garage</h2>${saldo(snap.credits)}</div><div class="autorij" role="group" aria-label="Kies je auto">${autoTegels}</div>${kaart}<div class="onderdelen">${kaarten}</div><div class="acties">${knop('start', icoon.speel, 'Start', 'start')}${knop('instellingen', icoon.tandwiel, 'Instellingen')}</div>`, 'garage');
+    },
+    // "Mooi maken": levend voorbeeld, zeven soorten en de onderdelen van de gekozen soort. Geeft het voorbeeld-canvas terug.
+    mooi(snap, autoId, categorie) {
+      const auto = autoVan(autoId), keuze = pimpVan(snap, autoId), scroll = document.querySelector('.stalen')?.scrollTop || 0;
+      const soorten = CATEGORIEEN.map(c => `<button class="soort" data-actie="soort" data-waarde="${c}" aria-pressed="${c === categorie}" aria-label="${SOORT[c][0]}">${SOORT[c][1]}</button>`).join('');
+      const stalen = CATALOGUS.filter(x => x.categorie === categorie).map(x => {
+        const gekozen = keuze[categorie] === x.id, bezit = heeftPimp(snap, autoId, x.id), kan = bezit || snap.credits >= x.prijs;
+        const kleur = x.kleur || auto.kleur;
+        const staal = categorie === 'lak'
+          ? `<span class="staal" style="background:${x.kleuren ? `linear-gradient(${x.kleuren.join(',')})` : kleur}"></span>`
+          : `<span class="staal vormpje${x.effect === 'dik' ? ' dik' : ''}" style="color:${x.kleur || '#5b6876'};--ring:${x.kleuren?.[1] || 'transparent'}">${STICKERS[x.id] || SOORT[categorie][1]}</span>`;
+        const onder = gekozen ? `<span class="vinkje">${icoon.vink}</span>` : bezit ? '' : `<span class="autoprijs">${kan ? '' : icoon.slot}${icoon.munt}<b>${x.prijs}</b></span>`;
+        const label = `${x.naam}, ${gekozen ? 'gekozen' : bezit ? 'kiezen' : kan ? `kopen voor ${x.prijs} munten` : `kost ${x.prijs} munten, even passen`}`;
+        return `<button class="stuk${gekozen ? ' gekozen' : ''}${!bezit && kan ? ' kan' : ''}${kan ? '' : ' dicht'}" data-actie="stuk" data-waarde="${x.id}" aria-pressed="${gekozen}" aria-label="${veilig(label)}">${staal}<span class="stuknaam">${x.naam}</span>${onder}</button>`;
+      }).join('');
+      paneel(`<div class="kop"><h2>${auto.naam} mooi maken</h2>${saldo(snap.credits)}</div><div class="voorbeeld"><span class="passlot" hidden>${icoon.slot}</span></div><div class="soorten" role="group" aria-label="Wat wil je veranderen?">${soorten}</div><div class="stalen" role="group" aria-label="${SOORT[categorie][0]}">${stalen}</div><div class="acties">${knop('garage', icoon.vink, 'Klaar', 'start')}</div>`, 'mooimaken');
+      document.querySelector('.voorbeeld').prepend(voorbeeldCanvas);
+      document.querySelector('.stalen').scrollTop = scroll;
+      return voorbeeldCanvas;
+    },
+    passen(aan) { const slot = document.querySelector('.passlot'); if (slot) slot.hidden = !aan; },
+    // Muntjes vliegen van het saldo naar de gekochte knop.
+    muntvlucht(id) {
+      const van = document.querySelector('.mooimaken .saldo svg'), naar = document.querySelector(`.stuk[data-waarde="${id}"]`);
+      if (rustig || !van || !naar) return;
+      const a = van.getBoundingClientRect(), b = naar.getBoundingClientRect();
+      for (let i = 0; i < 5; i++) {
+        const m = document.createElement('span');
+        m.className = 'vliegmunt'; m.innerHTML = icoon.munt; m.style.left = `${a.left}px`; m.style.top = `${a.top}px`;
+        document.body.append(m);
+        m.animate([{ transform: 'none' }, { transform: `translate(${b.left + b.width / 2 - a.left - 18}px,${b.top + b.height / 2 - a.top - 18}px)` }], { duration: 500, delay: i * 70, easing: 'ease-in', fill: 'both' }).onfinish = () => m.remove();
+      }
+    },
+    uitleg14() {
+      paneel(`<div class="uitleg"><span class="uitleg-beeld">${icoon.kwast}${icoon.flitspaal}</span><p>Nieuw: maak je auto mooi in de garage! En pas op voor flitspalen.</p></div><div class="acties midden">${knop('uitleg14ok', icoon.vink, 'OK', 'start')}</div>`, 'midden');
     },
     // Eenmalig na de overstap naar 1.3: munten en onderdelen beginnen opnieuw.
     uitleg() {
@@ -172,8 +276,10 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
     resultaat(r, { nieuwRecord = false, beloning = 0, nieuweWereld = null, verder = null, eind = false, tip = null, munten = 0, totaalMunten = 0 } = {}) {
       const n = begrens(Math.floor(r.sterren) || 0, 0, 3);
       const titel = r.finish ? 'Gehaald!' : r.oorzaak === 'val' ? 'Oeps, gevallen!' : 'Goed geprobeerd!';
-      const sterren = [0, 1, 2].map(i => ster(i < n, sterMoment(i))).join('');
-      const botsTip = r.finish && n < 3 && r.botsingen > 0 ? `<p class="tip">${icoon.botsing}<span>Niet botsen = 3 sterren</span></p>` : '';
+      const sterren = [0, 1, 2].map(i => ster(i < n, sterMoment(i))).join('') + (r.finish && n === 2 && r.flitsen > 0 ? `<span class="sterflits">${icoon.flitspaal}</span>` : '');
+      const botsTip = r.finish && n < 3 && r.botsingen > 0 ? `<p class="tip">${icoon.botsing}<span>Niet botsen = 3 sterren</span></p>`
+        : r.finish && n < 3 && r.flitsen > 0 ? `<p class="tip">${icoon.flitspaal}<span>Niet geflitst = 3 sterren</span></p>` : '';
+      const flitsRegel = r.flitsen > 0 ? `<p class="flitsregel" aria-label="${r.flitsen} keer geflitst, ${r.boete} munten weg">${icoon.flitspaal}<span>× ${r.flitsen}</span><b>−${r.boete}</b></p>` : '';
       const tipHtml = tip ? `<p class="tip">${hintje(tip)}<span>Maak je ${HINTNAAM[tip]} sterker</span></p>` : botsTip;
       const extra = (nieuwRecord ? '<span class="badge">Nieuw record!</span>' : '')
         + (nieuweWereld ? `<span class="badge open" style="--kleur:${stijl(nieuweWereld)[0]}">${icoon.slotOpen}${stijl(nieuweWereld)[1]}${wereldNaam(nieuweWereld)}</span>` : '');
@@ -184,7 +290,7 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
         + knop('start', icoon.opnieuw, 'Nog een keer', grootAls ? 'rond' : 'start')
         + (verder ? knop('volgende', icoon.volgende, verder === 'garage' ? 'Verder: eerst je onderdeel verbeteren in de garage' : 'Verder naar het volgende level', 'start') : '')
         + (eind && !verder ? knop('kaart', icoon.kaart, 'Naar de wereldkaart', 'start') : '');
-      paneel(`<h2>${titel}</h2><div class="sterren" role="img" aria-label="${n} van 3 sterren">${sterren}</div><div class="uitslag">${r.meters}<small> m</small></div><div class="munten" aria-label="${beloning} munten erbij">${icoon.munt}<b>+<span id="muntteller">${rustig ? beloning : 0}</span></b></div>${gepakt}${extra ? `<div class="extra">${extra}</div>` : ''}${tipHtml}<div class="acties midden">${knoppen}</div>`, 'resultaat');
+      paneel(`<h2>${titel}</h2><div class="sterren" role="img" aria-label="${n} van 3 sterren">${sterren}</div><div class="uitslag">${r.meters}<small> m</small></div><div class="munten" aria-label="${beloning} munten erbij">${icoon.munt}<b>+<span id="muntteller">${rustig ? beloning : 0}</span></b></div>${flitsRegel}${gepakt}${extra ? `<div class="extra">${extra}</div>` : ''}${tipHtml}<div class="acties midden">${knoppen}</div>`, 'resultaat');
       if (rustig || !beloning) return;
       const teller = $('muntteller'), begin = performance.now() + sterMoment(0), duur = 900;
       const tel = nu => {
@@ -198,7 +304,7 @@ export function maakUI({ version, maxNiveau, kost, acties }) {
     hud(rit, b, spanning) {
       $('afstand').textContent = Math.floor(Math.max(0, rit.s));
       $('hud').style.setProperty('--v', begrens(rit.s / b.lengteM));
-      const m = rit.munten || 0;
+      const m = Math.max(0, (rit.munten || 0) - BOETE * (rit.flitsen || 0));
       $('muntaantal').textContent = m;
       if (m > laatsteMunten) { const t = $('muntteller-hud'); t.classList.remove('hup'); void t.offsetWidth; t.classList.add('hup'); }
       laatsteMunten = m;
